@@ -46,8 +46,13 @@ export function RoadmapView({
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [query, setQuery] = useState('');
   const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set(['st-1']));
+  const [importNotice, setImportNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const totalPct = Math.round((completedIds.size / ROADMAP_STEPS.length) * 100);
+  const validDoneCount = useMemo(
+    () => ROADMAP_STEPS.filter((s) => completedIds.has(s.id)).length,
+    [completedIds]
+  );
+  const totalPct = Math.min(100, Math.max(0, Math.round((validDoneCount / ROADMAP_STEPS.length) * 100)));
 
   const toggleExpand = (id: string) => {
     setExpandedSteps((prev) => {
@@ -95,16 +100,27 @@ export function RoadmapView({
   const handleImport = () => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = 'application/json';
+    input.accept = 'application/json,.json';
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file) return;
+      if (file.size > 512 * 1024) {
+        setImportNotice({ type: 'err', text: 'File JSON quá lớn (tối đa 512 KB).' });
+        return;
+      }
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        if (Array.isArray(parsed)) onImportProgress(parsed.map(String));
+        if (!Array.isArray(parsed)) {
+          setImportNotice({ type: 'err', text: 'File JSON không đúng định dạng mảng tiến độ.' });
+          return;
+        }
+        const validSet = new Set(ROADMAP_STEPS.map((s) => s.id));
+        const validIds = parsed.map(String).filter((id) => validSet.has(id));
+        onImportProgress(validIds);
+        setImportNotice({ type: 'ok', text: `Đã nhập ${validIds.length} mốc hợp lệ.` });
       } catch {
-        // ignore invalid file
+        setImportNotice({ type: 'err', text: 'Không đọc được file JSON (cú pháp không hợp lệ).' });
       }
     };
     input.click();
@@ -150,7 +166,7 @@ export function RoadmapView({
               Roadmap Nâng Cấp 0 → Endgame (F2P)
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
-              Mỗi mốc lớn đều có hướng dẫn các bước nhỏ cụ thể • Đã xong {completedIds.size}/
+              Mỗi mốc lớn đều có hướng dẫn các bước nhỏ cụ thể • Đã xong {validDoneCount}/
               {ROADMAP_STEPS.length} mốc ({totalPct}%).
               {syncedProfile && (
                 <span className="ml-2 font-semibold text-sky-700 dark:text-sky-300">
@@ -189,11 +205,29 @@ export function RoadmapView({
             <LiquidGlassButton size="sm" variant="ghost" onClick={handleImport}>
               <span>Nhập JSON</span>
             </LiquidGlassButton>
-            <LiquidGlassButton size="sm" variant="ghost" onClick={onResetProgress}>
+            <LiquidGlassButton
+              size="sm"
+              variant="ghost"
+              onClick={onResetProgress}
+              title="Đặt lại tiến độ Roadmap"
+              aria-label="Đặt lại tiến độ Roadmap"
+            >
               <RotateCcw className="h-3.5 w-3.5" />
             </LiquidGlassButton>
           </div>
         </div>
+
+        {importNotice && (
+          <div
+            className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-medium ${
+              importNotice.type === 'ok'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-200'
+                : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-300'
+            }`}
+          >
+            {importNotice.text}
+          </div>
+        )}
 
         {/* Aligned Search & Stage Filter */}
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">

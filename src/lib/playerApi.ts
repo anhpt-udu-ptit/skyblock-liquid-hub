@@ -95,6 +95,25 @@ const SLAYER_LABELS: Record<string, string> = {
   vampire: 'Riftstalker Bloodfiend',
 };
 
+async function parseJsonSafe(res: Response, contextLabel: string): Promise<any> {
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  const text = await res.text();
+  if (!ct.includes('json')) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error(
+        `Không kết nối được proxy ${contextLabel} (máy chủ trả về định dạng không phải JSON).`
+      );
+    }
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Dữ liệu ${contextLabel} trả về không hợp lệ.`);
+  }
+}
+
 export async function fetchPlayerAccount(username: string): Promise<PlayerAccount> {
   const clean = username.trim();
   if (!clean) throw new Error('Vui lòng nhập Minecraft Username (IGN)');
@@ -102,10 +121,22 @@ export async function fetchPlayerAccount(username: string): Promise<PlayerAccoun
   const res = await fetch(`/api/elite/account/${encodeURIComponent(clean)}`);
   if (!res.ok) {
     if (res.status === 404) throw new Error(`Không tìm thấy người chơi "${clean}"`);
+    if (res.status === 429) throw new Error('Elite API đang giới hạn tốc độ, vui lòng thử lại sau vài giây.');
     throw new Error(`Elite API trả lỗi HTTP ${res.status}`);
   }
-  const data = await res.json();
+  const data = await parseJsonSafe(res, 'Elite Account API');
   if (!data?.id) throw new Error(`Không tìm thấy dữ liệu tài khoản cho "${clean}"`);
+
+  const activeProfiles: PlayerProfileSummary[] = (Array.isArray(data.profiles) ? data.profiles : [])
+    .filter((p: any) => p && !p.deleted && !p.wasRemoved && p.profileId)
+    .map((p: any) => ({
+      profileId: String(p.profileId),
+      profileName: String(p.profileName || 'Unknown'),
+      gameMode: p.gameMode || null,
+      selected: Boolean(p.selected),
+    }))
+    .sort((a: PlayerProfileSummary, b: PlayerProfileSummary) => Number(b.selected) - Number(a.selected))
+    .slice(0, 15);
 
   return {
     uuid: data.id,
@@ -113,12 +144,7 @@ export async function fetchPlayerAccount(username: string): Promise<PlayerAccoun
     rank: data.playerData?.rank || data.playerData?.packageRank || null,
     guildName: data.playerData?.guildMember?.guild?.name || null,
     avatarUrl: `https://mc-heads.net/avatar/${encodeURIComponent(data.name || clean)}/64`,
-    profiles: (data.profiles || []).map((p: any) => ({
-      profileId: p.profileId,
-      profileName: p.profileName,
-      gameMode: p.gameMode || null,
-      selected: Boolean(p.selected),
-    })),
+    profiles: activeProfiles,
   };
 }
 
@@ -127,11 +153,19 @@ export async function fetchPlayerProfile(
   profileId?: string
 ): Promise<SyncedPlayerProfile> {
   const targetProfile = profileId || 'selected';
-  const res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(targetProfile)}`);
+  let res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(targetProfile)}`);
+
+  if (!res.ok && res.status === 404 && !profileId && account.profiles.length > 0) {
+    const fallbackId = account.profiles[0].profileId;
+    res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(fallbackId)}`);
+  }
+
   if (!res.ok) {
+    if (res.status === 404) throw new Error(`Người chơi "${account.name}" chưa có SkyBlock Profile công khai.`);
+    if (res.status === 429) throw new Error('Elite API đang giới hạn tốc độ, vui lòng thử lại sau vài giây.');
     throw new Error(`Không tải được SkyBlock Profile (HTTP ${res.status})`);
   }
-  const d = await res.json();
+  const d = await parseJsonSafe(res, 'Elite Profile API');
 
   const rawLevels = d.stats?.skills?.levels || d.memberData?.skills?.levels || d.skills?.levels || {};
   const skills: PlayerSkillEntry[] = Object.keys(SKILL_LABELS).map((key) => {

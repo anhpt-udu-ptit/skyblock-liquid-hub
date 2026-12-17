@@ -10,7 +10,7 @@ export interface SearchableEntry {
   id: string;
   title: string;
   subtitle: string;
-  group: 'island' | 'roadmap' | 'recipe' | 'event' | 'wiki' | 'item';
+  group: 'island' | 'roadmap' | 'quest' | 'recipe' | 'event' | 'wiki' | 'item';
   tab?: TabId;
   wikiTarget?: WikiDrawerTarget;
 }
@@ -37,6 +37,18 @@ export function CommandSearchModal({
   useEffect(() => {
     if (!open) setQuery('');
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -82,8 +94,10 @@ export function CommandSearchModal({
                 className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 dark:text-white dark:placeholder-zinc-400 outline-none"
               />
               <button
+                type="button"
                 onClick={onClose}
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+                aria-label="Đóng tìm kiếm"
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

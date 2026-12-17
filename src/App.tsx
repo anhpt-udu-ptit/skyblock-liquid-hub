@@ -19,11 +19,13 @@ import {
 } from './lib/hypixelApi';
 import { ISLANDS } from './data/islands';
 import { ROADMAP_STEPS } from './data/roadmap';
+import { QUESTLINES } from './data/quests';
 import { CRAFTING_RECIPES } from './data/recipes';
 import { DashboardView } from './features/DashboardView';
 import { PlayerProfileView } from './features/PlayerProfileView';
 import { WorldMapView, type IslandMapMeta } from './features/WorldMapView';
 import { RoadmapView } from './features/RoadmapView';
+import { QuestsView } from './features/QuestsView';
 import {
   EncyclopediaView,
   type HypixelItemEntry,
@@ -38,6 +40,19 @@ const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
 const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
 const PLAYER_STORAGE_KEY = 'skyblock_liquid_hub_player_v1';
 const SCALE_STORAGE_KEY = 'skyblock_liquid_hub_scale_v1';
+const VALID_ROADMAP_IDS = new Set(ROADMAP_STEPS.map((s) => s.id));
+
+function isValidStoredProfile(p: unknown): p is SyncedPlayerProfile {
+  if (!p || typeof p !== 'object') return false;
+  const obj = p as Record<string, unknown>;
+  return (
+    typeof obj.username === 'string' &&
+    typeof obj.uuid === 'string' &&
+    Array.isArray(obj.skills) &&
+    Array.isArray(obj.slayers) &&
+    Boolean(obj.apiFlags && typeof obj.apiFlags === 'object')
+  );
+}
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('dashboard');
@@ -96,7 +111,12 @@ export function App() {
   const [syncedAccount, setSyncedAccount] = useState<PlayerAccount | null>(() => {
     try {
       const raw = localStorage.getItem(PLAYER_STORAGE_KEY);
-      if (raw) return JSON.parse(raw).account || null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.account && typeof parsed.account.uuid === 'string' && Array.isArray(parsed.account.profiles)) {
+          return parsed.account;
+        }
+      }
     } catch {
       // ignore
     }
@@ -106,7 +126,10 @@ export function App() {
   const [syncedProfile, setSyncedProfile] = useState<SyncedPlayerProfile | null>(() => {
     try {
       const raw = localStorage.getItem(PLAYER_STORAGE_KEY);
-      if (raw) return JSON.parse(raw).profile || null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (isValidStoredProfile(parsed?.profile)) return parsed.profile;
+      }
     } catch {
       // ignore
     }
@@ -136,7 +159,12 @@ export function App() {
   const [completedIds, setCompletedIds] = useState<Set<string>>(() => {
     try {
       const raw = localStorage.getItem(ROADMAP_STORAGE_KEY);
-      if (raw) return new Set(JSON.parse(raw));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.map(String).filter((id) => VALID_ROADMAP_IDS.has(id)));
+        }
+      }
     } catch {
       // ignore storage errors
     }
@@ -230,6 +258,15 @@ export function App() {
         tab: 'roadmap',
       });
     }
+    for (const ql of QUESTLINES) {
+      list.push({
+        id: `ql-${ql.id}`,
+        title: ql.title,
+        subtitle: `${ql.islandName} • ${ql.finalReward}`,
+        group: 'quest',
+        tab: 'quests',
+      });
+    }
     for (const item of hypixelItems) {
       list.push({
         id: `item-${item.id}`,
@@ -320,10 +357,15 @@ export function App() {
             syncedProfile={syncedProfile}
             onToggleStep={toggleRoadmapStep}
             onResetProgress={() => setCompletedIds(new Set())}
-            onImportProgress={(ids) => setCompletedIds(new Set(ids))}
+            onImportProgress={(ids) =>
+              setCompletedIds(new Set(ids.filter((id) => VALID_ROADMAP_IDS.has(id))))
+            }
             onNavigateTab={setActiveTab}
             onOpenWiki={setWikiTarget}
           />
+        )}
+        {activeTab === 'quests' && (
+          <QuestsView assetMap={assetMap} onOpenWiki={setWikiTarget} />
         )}
         {activeTab === 'encyclopedia' && (
           <EncyclopediaView

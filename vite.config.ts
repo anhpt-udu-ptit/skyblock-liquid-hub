@@ -8,6 +8,15 @@ const eliteProxyConfig = {
   rewrite: (path: string) => path.replace(/^\/api\/elite/, ''),
   headers: {
     'User-Agent': 'SkyBlockLiquidHub/1.0.0 (+local)',
+    Accept: 'application/json',
+  },
+  configure: (proxy: any) => {
+    proxy.on('proxyReq', (proxyReq: any) => {
+      proxyReq.setHeader('User-Agent', 'SkyBlockLiquidHub/1.0.0 (+local)');
+      proxyReq.setHeader('Accept', 'application/json');
+      proxyReq.removeHeader('origin');
+      proxyReq.removeHeader('referer');
+    });
   },
 };
 

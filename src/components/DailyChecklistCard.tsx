@@ -97,9 +97,14 @@ const DAILY_TASKS: DailyTask[] = [
 ];
 
 const STORAGE_KEY = 'skyblock_daily_f2p_v1';
+const VALID_DAILY_IDS = new Set(DAILY_TASKS.map((t) => t.id));
 
 function getTodayKey() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export function DailyChecklistCard() {
@@ -109,7 +114,7 @@ export function DailyChecklistCard() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed?.date === getTodayKey() && Array.isArray(parsed.ids)) {
-          return parsed.ids;
+          return parsed.ids.map(String).filter((id: string) => VALID_DAILY_IDS.has(id));
         }
       }
     } catch {

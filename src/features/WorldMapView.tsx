@@ -195,7 +195,7 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
   };
 
   const copyText = (text: string) => {
-    navigator.clipboard?.writeText(text);
+    Promise.resolve(navigator.clipboard?.writeText(text)).catch(() => {});
     setCopiedCoords(text);
     setTimeout(() => setCopiedCoords(null), 1500);
   };
@@ -303,66 +303,71 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
         {/* Map Canvas */}
         <LiquidGlassCard className="relative min-h-[520px] overflow-hidden p-3 lg:col-span-7">
           {/* Controls Overlay */}
-          <div className="absolute left-5 top-5 z-20 flex flex-wrap items-center gap-1.5">
-            {viewMode === 'real' ? (
-              <>
-                <LiquidGlassButton
-                  size="sm"
-                  variant={showNpcPins ? 'primary' : 'secondary'}
-                  onClick={() => setShowNpcPins((v) => !v)}
-                >
-                  <UserCheck className="h-3.5 w-3.5" />
-                  <span>Pin NPC</span>
-                </LiquidGlassButton>
-                <LiquidGlassButton
-                  size="sm"
-                  variant={showZonePins ? 'accent' : 'secondary'}
-                  onClick={() => setShowZonePins((v) => !v)}
-                >
-                  <MapPin className="h-3.5 w-3.5" />
-                  <span>Pin Khu vực</span>
-                </LiquidGlassButton>
-              </>
-            ) : (
-              ['ALL', 'Combat', 'Mining', 'Farming', 'Foraging', 'Fishing', 'Rift'].map((skill) => (
-                <LiquidGlassButton
-                  key={skill}
-                  size="sm"
-                  variant={filterSkill === skill ? 'primary' : 'secondary'}
-                  onClick={() => setFilterSkill(skill)}
-                >
-                  {skill === 'ALL' ? 'Tất cả' : skill}
-                </LiquidGlassButton>
-              ))
-            )}
-          </div>
+          <div className="pointer-events-none absolute inset-x-5 top-5 z-20 flex flex-wrap items-start justify-between gap-2">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+              {viewMode === 'real' ? (
+                <>
+                  <LiquidGlassButton
+                    size="sm"
+                    variant={showNpcPins ? 'primary' : 'secondary'}
+                    onClick={() => setShowNpcPins((v) => !v)}
+                  >
+                    <UserCheck className="h-3.5 w-3.5" />
+                    <span>Pin NPC</span>
+                  </LiquidGlassButton>
+                  <LiquidGlassButton
+                    size="sm"
+                    variant={showZonePins ? 'accent' : 'secondary'}
+                    onClick={() => setShowZonePins((v) => !v)}
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>Pin Khu vực</span>
+                  </LiquidGlassButton>
+                </>
+              ) : (
+                ['ALL', 'Combat', 'Mining', 'Farming', 'Foraging', 'Fishing', 'Rift'].map((skill) => (
+                  <LiquidGlassButton
+                    key={skill}
+                    size="sm"
+                    variant={filterSkill === skill ? 'primary' : 'secondary'}
+                    onClick={() => setFilterSkill(skill)}
+                  >
+                    {skill === 'ALL' ? 'Tất cả' : skill}
+                  </LiquidGlassButton>
+                ))
+              )}
+            </div>
 
-          <div className="absolute right-5 top-5 z-20 flex items-center gap-1.5">
-            <LiquidGlassButton
-              size="sm"
-              variant="secondary"
-              onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.2).toFixed(2))))}
-            >
-              <ZoomOut className="h-4 w-4" />
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant="secondary"
-              onClick={() => setZoom((z) => Math.min(3.0, Number((z + 0.2).toFixed(2))))}
-            >
-              <ZoomIn className="h-4 w-4" />
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setZoom(1);
-                setPan({ x: 0, y: 0 });
-              }}
-              title="Đặt lại góc nhìn"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-            </LiquidGlassButton>
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              <LiquidGlassButton
+                size="sm"
+                variant="secondary"
+                onClick={() => setZoom((z) => Math.max(0.8, Number((z - 0.2).toFixed(2))))}
+                aria-label="Thu nhỏ bản đồ"
+              >
+                <ZoomOut className="h-4 w-4" />
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant="secondary"
+                onClick={() => setZoom((z) => Math.min(3.0, Number((z + 0.2).toFixed(2))))}
+                aria-label="Phóng to bản đồ"
+              >
+                <ZoomIn className="h-4 w-4" />
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                title="Đặt lại góc nhìn"
+                aria-label="Đặt lại góc nhìn bản đồ"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </LiquidGlassButton>
+            </div>
           </div>
 
           {viewMode === 'real' ? (
@@ -412,6 +417,7 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
                     return (
                       <button
                         key={pin.id}
+                        onPointerDown={(e) => e.stopPropagation()}
                         onClick={(e) => {
                           e.stopPropagation();
                           setHighlightedName(pin.label);

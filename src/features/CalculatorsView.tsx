@@ -212,7 +212,7 @@ export function CalculatorsView({
   // Damage Calc
   const normalDamage = (5 + weaponDmg) * (1 + strength / 100) * (1 + additiveBonus / 100);
   const critDamage = normalDamage * (1 + critDmg / 100);
-  const strCdRatio = critDmg > 0 ? strength / critDmg : 1;
+  const strCdRatio = critDmg > 0 ? strength / critDmg : strength > 0 ? Infinity : 1;
 
   // Skill XP Calc
   const xpNeeded = Math.max(0, getXpForLevel(skillTargetLv) - getXpForLevel(skillStartLv));
@@ -352,39 +352,47 @@ export function CalculatorsView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                  {flipCandidates.map((item) => (
-                    <tr
-                      key={item.id}
-                      onClick={() =>
-                        onOpenWiki({ title: item.id.replace(/_/g, ' '), itemId: item.id })
-                      }
-                      className="cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.05]"
-                    >
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
-                        <div className="flex items-center gap-2.5">
-                          <WikiAssetIcon
-                            assetMap={assetMap}
-                            name={item.id.replace(/_/g, ' ')}
-                            size="xs"
-                            rounded="md"
-                          />
-                          <span>{item.id}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-zinc-300">
-                        {formatCoins(item.sellPrice)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-sky-300">
-                        {formatCoins(item.buyPrice)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
-                        +{item.roiPct.toFixed(1)}%
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                        +{formatCoins(item.totalProfit)}
+                  {flipCandidates.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                        Không có kèo Bazaar Flip phù hợp với ngân sách hoặc bộ lọc Volume hiện tại.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    flipCandidates.map((item) => (
+                      <tr
+                        key={item.id}
+                        onClick={() =>
+                          onOpenWiki({ title: item.id.replace(/_/g, ' '), itemId: item.id })
+                        }
+                        className="cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.05]"
+                      >
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                          <div className="flex items-center gap-2.5">
+                            <WikiAssetIcon
+                              assetMap={assetMap}
+                              name={item.id.replace(/_/g, ' ')}
+                              size="xs"
+                              rounded="md"
+                            />
+                            <span>{item.id}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-zinc-300">
+                          {formatCoins(item.sellPrice)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-sky-300">
+                          {formatCoins(item.buyPrice)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
+                          +{item.roiPct.toFixed(1)}%
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                          +{formatCoins(item.totalProfit)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

@@ -165,10 +165,14 @@ export async function fetchWikiSummary(title: string): Promise<WikiSummary> {
   const pages = json?.query?.pages || {};
   const firstPage = Object.values<any>(pages)[0];
 
+  const rawThumb = firstPage?.thumbnail?.source;
+  const thumbnail =
+    typeof rawThumb === 'string' && rawThumb.startsWith('https://') ? rawThumb : undefined;
+
   return {
     title: firstPage?.title || title,
     extract: firstPage?.extract || 'Chưa có tóm tắt trực tiếp. Hãy bấm nút mở trang Wiki gốc để xem toàn bộ bảng thông số.',
-    thumbnail: firstPage?.thumbnail?.source,
+    thumbnail,
     url: `https://hypixelskyblock.minecraft.wiki/w/${encodeURIComponent(cleanTitle)}`,
   };
 }

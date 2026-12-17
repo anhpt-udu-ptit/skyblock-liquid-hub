@@ -45,13 +45,21 @@ export function PlayerProfileView({
 
   const handleSync = async (targetIgn?: string, profileId?: string) => {
     const nameToFetch = (targetIgn ?? ignInput).trim();
-    if (!nameToFetch) return;
+    if (!nameToFetch) {
+      setError('Vui lòng nhập Minecraft Username (IGN)');
+      return;
+    }
+    if (!/^[a-zA-Z0-9_-]{1,36}$/.test(nameToFetch)) {
+      setError('Username chỉ được chứa chữ cái, số, "_" hoặc "-" (tối đa 36 ký tự)');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      const acc = account && account.name.toLowerCase() === nameToFetch.toLowerCase()
-        ? account
-        : await fetchPlayerAccount(nameToFetch);
+      const acc =
+        profileId && account && account.name.toLowerCase() === nameToFetch.toLowerCase()
+          ? account
+          : await fetchPlayerAccount(nameToFetch);
       const prof = await fetchPlayerProfile(acc, profileId);
       onSynced(acc, prof);
     } catch (err: any) {
@@ -77,7 +85,7 @@ export function PlayerProfileView({
           <a
             href="https://eliteskyblock.com/"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
           >
             <span>Dữ liệu bởi EliteSkyblock.com</span>
@@ -109,7 +117,10 @@ export function PlayerProfileView({
             <LiquidGlassButton
               type="button"
               variant="secondary"
-              onClick={onDisconnect}
+              onClick={() => {
+                setError(null);
+                onDisconnect();
+              }}
               title="Xóa dữ liệu đã lưu"
             >
               <Trash2 className="h-4 w-4 text-rose-500" />
@@ -237,7 +248,7 @@ export function PlayerProfileView({
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {profile.skills.map((s) => {
-                const pct = Math.min(100, Math.round((s.level / s.maxLevel) * 100));
+                const pct = s.maxLevel > 0 ? Math.min(100, Math.round((s.level / s.maxLevel) * 100)) : 0;
                 const isSelected = selectedSkillKey === s.key;
                 return (
                   <button

@@ -57,7 +57,8 @@ export function DashboardView({
 
   const sbDate = getSkyBlockDate(now);
   const events = getUpcomingEvents(now).slice(0, 4);
-  const progressPct = Math.round((completedIds.size / ROADMAP_STEPS.length) * 100);
+  const validCompletedCount = ROADMAP_STEPS.filter((s) => completedIds.has(s.id)).length;
+  const progressPct = Math.min(100, Math.max(0, Math.round((validCompletedCount / ROADMAP_STEPS.length) * 100)));
 
   const cookie = bazaar['BOOSTER_COOKIE'];
   const recomb = bazaar['RECOMBOBULATOR_3000'];

@@ -47,6 +47,18 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
     };
   }, [target]);
 
+  useEffect(() => {
+    if (!target) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [target, onClose]);
+
   const bzKey = target?.itemId || target?.title.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
   const bzProd = bzKey ? bazaar[bzKey] : undefined;
 
@@ -90,7 +102,7 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
             </div>
 
             <div className="mt-5 flex-1 space-y-5 overflow-y-auto pr-1">
-              {(bzProd || target.npcSellPrice) && (
+              {(bzProd || target.npcSellPrice != null) && (
                 <div className="grid grid-cols-2 gap-3">
                   {bzProd && (
                     <>
@@ -163,7 +175,7 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
                   )}`
                 }
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="w-full"
               >
                 <LiquidGlassButton variant="primary" className="w-full">

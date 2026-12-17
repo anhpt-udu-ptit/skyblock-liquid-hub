@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import { resolveAssetUrl, type AssetMap } from '../lib/assetMap';
 
@@ -34,6 +34,10 @@ export function WikiAssetIcon({
 }: WikiAssetIconProps) {
   const [failed, setFailed] = useState(false);
   const url = resolveAssetUrl(assetMap, name);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
 
   return (
     <div

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Map,
   Moon,
+  ScrollText,
   Search,
   Sun,
   TrendingUp,
@@ -20,6 +21,7 @@ export type TabId =
   | 'profile'
   | 'map'
   | 'roadmap'
+  | 'quests'
   | 'encyclopedia'
   | 'market'
   | 'crafting'
@@ -38,6 +40,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'profile', label: 'Hồ Sơ', shortLabel: 'Profile', icon: User },
   { id: 'map', label: 'Bản Đồ', shortLabel: 'Map', icon: Map },
   { id: 'roadmap', label: 'Roadmap', shortLabel: 'Road', icon: Compass },
+  { id: 'quests', label: 'Nhiệm Vụ', shortLabel: 'Quest', icon: ScrollText },
   { id: 'encyclopedia', label: 'Kho Wiki', shortLabel: 'Wiki', icon: BookOpen },
   { id: 'market', label: 'Thị Trường', shortLabel: 'Market', icon: TrendingUp },
   { id: 'crafting', label: 'Chế Tạo', shortLabel: 'Craft', icon: Hammer },
@@ -71,7 +74,7 @@ export function LiquidGlassNavbar({
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-2.5 sm:px-5 lg:px-6">
-        <div className="liquid-glass-surface mx-auto flex w-full max-w-[1920px] items-center justify-between gap-2 rounded-2xl px-3.5 py-2">
+        <div className="liquid-glass-surface mx-auto flex w-full max-w-[1920px] items-center justify-between gap-2 rounded-2xl px-2.5 py-2">
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-600/20 bg-sky-600 font-display text-sm font-bold text-white dark:border-sky-400/35 dark:bg-sky-500/20 dark:text-sky-100">
               SB
@@ -111,6 +114,7 @@ export function LiquidGlassNavbar({
                   variant={active ? 'primary' : 'ghost'}
                   active={active}
                   onClick={() => onSelectTab(item.id)}
+                  className="whitespace-nowrap !px-2.5 text-xs"
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
@@ -139,14 +143,14 @@ export function LiquidGlassNavbar({
               ) : (
                 <>
                   <User className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
-                  <span className="hidden md:inline">Đồng bộ IGN</span>
+                  <span className="hidden 2xl:inline">Đồng bộ IGN</span>
                 </>
               )}
             </button>
 
             <LiquidGlassButton size="sm" variant="secondary" onClick={onOpenSearch}>
               <Search className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
-              <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-black/40 dark:text-zinc-300 sm:inline">
+              <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-black/40 dark:text-zinc-300 2xl:inline">
                 Ctrl K
               </kbd>
             </LiquidGlassButton>
@@ -193,8 +197,8 @@ export function LiquidGlassNavbar({
       </header>
 
       {/* Mobile & Tablet Bottom Glass Dock */}
-      <nav className="fixed inset-x-3 bottom-3 z-40 xl:hidden">
-        <div className="liquid-glass-surface flex items-center justify-around overflow-x-auto rounded-2xl px-1.5 py-1.5">
+      <nav className="fixed inset-x-1.5 bottom-2.5 z-40 xl:hidden">
+        <div className="liquid-glass-surface grid grid-cols-10 gap-0.5 rounded-2xl px-1 py-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -202,14 +206,14 @@ export function LiquidGlassNavbar({
               <button
                 key={item.id}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex shrink-0 flex-col items-center gap-0.5 rounded-xl px-2 py-1.5 text-[10px] font-medium transition-colors ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[8.5px] font-medium transition-colors cursor-pointer ${
                   active
                     ? 'bg-sky-600 text-white dark:bg-sky-500/20 dark:text-sky-200'
                     : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                <span>{item.shortLabel}</span>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="w-full truncate text-center">{item.shortLabel}</span>
               </button>
             );
           })}

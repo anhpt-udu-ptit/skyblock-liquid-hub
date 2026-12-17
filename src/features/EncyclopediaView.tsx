@@ -54,14 +54,42 @@ export function EncyclopediaView({
   const [page, setPage] = useState(1);
 
   const allCuratedNpcs = useMemo(() => {
-    return ISLANDS.flatMap((isl) =>
+    const curated = ISLANDS.flatMap((isl) =>
       isl.npcs.map((npc) => ({
         ...npc,
         islandId: isl.id,
         islandName: isl.name,
+        curated: true,
       }))
     );
-  }, []);
+
+    const seen = new Set<string>();
+    for (const c of curated) {
+      seen.add(c.name.toLowerCase());
+      seen.add(c.wikiTitle.toLowerCase());
+    }
+
+    const wikiNpcs = wikiIndex
+      .filter(
+        (w) =>
+          w.categories.includes('Non-player characters') ||
+          w.categories.includes('Merchants')
+      )
+      .filter((w) => !seen.has(w.title.toLowerCase()))
+      .map((w) => ({
+        name: w.title,
+        role: w.categories.join(', '),
+        coords: '',
+        services: 'Bấm để xem thông tin chi tiết và vị trí trực tiếp từ Hypixel SkyBlock Wiki.',
+        f2pNote: undefined as string | undefined,
+        wikiTitle: w.title,
+        islandId: 'wiki-other',
+        islandName: w.categories.includes('Merchants') ? 'Merchant (Wiki)' : 'Wiki NPC',
+        curated: false,
+      }));
+
+    return [...curated, ...wikiNpcs];
+  }, [wikiIndex]);
 
   const filteredNpcs = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -113,9 +141,20 @@ export function EncyclopediaView({
   }, [wikiIndex, query, categoryFilter]);
 
   const totalItemsCount =
-    mode === 'all-items' ? filteredItems.length : mode === 'all-wiki' ? filteredWiki.length : 0;
+    mode === 'npcs'
+      ? filteredNpcs.length
+      : mode === 'all-items'
+      ? filteredItems.length
+      : mode === 'all-wiki'
+      ? filteredWiki.length
+      : 0;
   const totalPages = Math.max(1, Math.ceil(totalItemsCount / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
+
+  const pagedNpcs = useMemo(
+    () => filteredNpcs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredNpcs, safePage]
+  );
 
   const pagedItems = useMemo(
     () => filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
@@ -203,10 +242,14 @@ export function EncyclopediaView({
             {(mode === 'curated-mobs' || mode === 'npcs') && (
               <CustomSelect
                 value={categoryFilter}
-                onChange={setCategoryFilter}
+                onChange={(v) => {
+                  setCategoryFilter(v);
+                  setPage(1);
+                }}
                 options={[
                   { value: 'ALL', label: 'Mọi đảo' },
                   ...ISLANDS.map((isl) => ({ value: isl.id, label: isl.name })),
+                  ...(mode === 'npcs' ? [{ value: 'wiki-other', label: 'NPC khác từ Wiki' }] : []),
                 ]}
               />
             )}
@@ -307,32 +350,40 @@ export function EncyclopediaView({
       )}
 
       {mode === 'npcs' && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredNpcs.map((npc) => (
-            <LiquidGlassCard
-              key={`${npc.islandId}-${npc.name}`}
-              variant="interactive"
-              onClick={() => onOpenWiki({ title: npc.wikiTitle, category: 'NPC' })}
-              className="cursor-pointer p-4"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <WikiAssetIcon assetMap={assetMap} name={npc.wikiTitle} size="sm" rounded="lg" />
-                  <div>
-                    <h3 className="font-semibold text-slate-900 dark:text-white">{npc.name}</h3>
-                    <div className="text-xs text-sky-700 dark:text-sky-300">{npc.role}</div>
+        pagedNpcs.length === 0 ? (
+          <LiquidGlassCard className="p-6 text-center text-sm text-slate-500 dark:text-zinc-400">
+            Không tìm thấy NPC nào khớp bộ lọc hiện tại.
+          </LiquidGlassCard>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {pagedNpcs.map((npc) => (
+              <LiquidGlassCard
+                key={`${npc.islandId}-${npc.name}`}
+                variant="interactive"
+                onClick={() => onOpenWiki({ title: npc.wikiTitle, category: 'NPC' })}
+                className="cursor-pointer p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <WikiAssetIcon assetMap={assetMap} name={npc.wikiTitle} size="sm" rounded="lg" />
+                    <div>
+                      <h3 className="font-semibold text-slate-900 dark:text-white">{npc.name}</h3>
+                      <div className="text-xs text-sky-700 dark:text-sky-300">{npc.role}</div>
+                    </div>
                   </div>
+                  <LiquidGlassBadge label={npc.islandName} tone="INFO" />
                 </div>
-                <LiquidGlassBadge label={npc.islandName} tone="INFO" />
-              </div>
-              <div className="mt-2 font-mono text-[11px] text-amber-700 dark:text-amber-200">📍 {npc.coords}</div>
-              <p className="mt-2 text-xs text-slate-600 dark:text-zinc-300">{npc.services}</p>
-              {npc.f2pNote && (
-                <p className="mt-2 text-[11px] text-emerald-700 dark:text-emerald-300">💡 {npc.f2pNote}</p>
-              )}
-            </LiquidGlassCard>
-          ))}
-        </div>
+                {npc.coords && (
+                  <div className="mt-2 font-mono text-[11px] text-amber-700 dark:text-amber-200">📍 {npc.coords}</div>
+                )}
+                <p className="mt-2 text-xs text-slate-600 dark:text-zinc-300">{npc.services}</p>
+                {npc.f2pNote && (
+                  <p className="mt-2 text-[11px] text-emerald-700 dark:text-emerald-300">💡 {npc.f2pNote}</p>
+                )}
+              </LiquidGlassCard>
+            ))}
+          </div>
+        )
       )}
 
       {mode === 'all-items' && (
@@ -411,7 +462,7 @@ export function EncyclopediaView({
         </div>
       )}
 
-      {(mode === 'all-items' || mode === 'all-wiki') && totalPages > 1 && (
+      {(mode === 'npcs' || mode === 'all-items' || mode === 'all-wiki') && totalPages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-2">
           <LiquidGlassButton
             size="sm"

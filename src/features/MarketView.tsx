@@ -266,42 +266,50 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                  {bzList.map((p) => (
-                    <tr
-                      key={p.id}
-                      onClick={() =>
-                        onOpenWiki({
-                          title: p.id.replace(/_/g, ' '),
-                          itemId: p.id,
-                        })
-                      }
-                      className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
-                    >
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
-                        <div className="flex items-center gap-2.5">
-                          <WikiAssetIcon
-                            assetMap={assetMap}
-                            name={p.id.replace(/_/g, ' ')}
-                            size="xs"
-                            rounded="md"
-                          />
-                          <span>{p.id}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
-                        {formatCoins(p.buyPrice)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-cyan-300">
-                        {formatCoins(p.sellPrice)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
-                        {formatCoins(p.margin)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">
-                        {formatCoins(p.buyVolume)}
+                  {bzList.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                        Không có sản phẩm Bazaar nào khớp bộ lọc hiện tại.
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    bzList.map((p) => (
+                      <tr
+                        key={p.id}
+                        onClick={() =>
+                          onOpenWiki({
+                            title: p.id.replace(/_/g, ' '),
+                            itemId: p.id,
+                          })
+                        }
+                        className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                      >
+                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                          <div className="flex items-center gap-2.5">
+                            <WikiAssetIcon
+                              assetMap={assetMap}
+                              name={p.id.replace(/_/g, ' ')}
+                              size="xs"
+                              rounded="md"
+                            />
+                            <span>{p.id}</span>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
+                          {formatCoins(p.buyPrice)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-cyan-300">
+                          {formatCoins(p.sellPrice)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
+                          {formatCoins(p.margin)}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">
+                          {formatCoins(p.buyVolume)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -318,7 +326,12 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
             </p>
           )}
           {ahError && <p className="text-sm text-rose-600 dark:text-rose-300">{ahError}</p>}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {!ahLoading && !ahError && filteredAh.length === 0 ? (
+            <LiquidGlassCard className="p-6 text-center text-sm text-slate-500 dark:text-zinc-400">
+              Không có phiên BIN nào khớp bộ lọc hiện tại. Bấm &quot;Quét BIN&quot; để tải dữ liệu mới.
+            </LiquidGlassCard>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filteredAh.map((a) => (
               <LiquidGlassCard
                 key={a.uuid}
@@ -339,9 +352,10 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
                     {formatCoins(a.startingBid)} coins
                   </span>
                 </div>
-              </LiquidGlassCard>
-            ))}
-          </div>
+                </LiquidGlassCard>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
