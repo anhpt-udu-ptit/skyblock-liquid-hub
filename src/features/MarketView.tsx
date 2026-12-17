@@ -9,6 +9,7 @@ import {
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -37,6 +38,9 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
   const [tab, setTab] = useState<'bazaar' | 'ah'>('bazaar');
   const [query, setQuery] = useState('');
   const [onlyWatchlist, setOnlyWatchlist] = useState(false);
+  const [bzSort, setBzSort] = useState<'volume' | 'margin' | 'buyDesc' | 'buyAsc'>('volume');
+  const [ahTierFilter, setAhTierFilter] = useState<string>('ALL');
+  const [ahCatFilter, setAhCatFilter] = useState<string>('ALL');
   const [refreshing, setRefreshing] = useState(false);
 
   const [ahItems, setAhItems] = useState<AuctionItem[]>([]);
@@ -52,17 +56,27 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
         if (!q) return true;
         return p.id.toLowerCase().includes(q);
       })
-      .sort((a, b) => b.buyVolume - a.buyVolume)
+      .sort((a, b) => {
+        if (bzSort === 'margin') return b.margin - a.margin;
+        if (bzSort === 'buyDesc') return b.buyPrice - a.buyPrice;
+        if (bzSort === 'buyAsc') return a.buyPrice - b.buyPrice;
+        return b.buyVolume - a.buyVolume;
+      })
       .slice(0, 60);
-  }, [bazaar, query, onlyWatchlist]);
+  }, [bazaar, query, onlyWatchlist, bzSort]);
 
   const filteredAh = useMemo(() => {
     const q = query.trim().toLowerCase();
     return ahItems
-      .filter((a) => !q || a.itemName.toLowerCase().includes(q))
+      .filter((a) => {
+        if (ahTierFilter !== 'ALL' && a.tier !== ahTierFilter) return false;
+        if (ahCatFilter !== 'ALL' && a.category !== ahCatFilter) return false;
+        if (!q) return true;
+        return a.itemName.toLowerCase().includes(q);
+      })
       .sort((a, b) => a.startingBid - b.startingBid)
       .slice(0, 60);
-  }, [ahItems, query]);
+  }, [ahItems, query, ahTierFilter, ahCatFilter]);
 
   const handleRefreshBz = async () => {
     setRefreshing(true);
@@ -124,8 +138,9 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
+        {/* Aligned Filters Row */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="relative sm:col-span-6">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
@@ -135,34 +150,91 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
                   ? 'Tìm Product ID trên Bazaar (vd: BOOSTER_COOKIE, ENCHANTED_MITHRIL)...'
                   : 'Tìm tên vật phẩm BIN trên Auction House...'
               }
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-slate-400"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-slate-400"
             />
           </div>
 
           {tab === 'bazaar' ? (
-            <div className="flex gap-2">
-              <LiquidGlassButton
-                size="sm"
-                variant={onlyWatchlist ? 'accent' : 'secondary'}
-                active={onlyWatchlist}
-                onClick={() => setOnlyWatchlist((v) => !v)}
-              >
-                <span>Đồ F2P hay dùng</span>
-              </LiquidGlassButton>
-              <LiquidGlassButton size="sm" variant="secondary" onClick={handleRefreshBz}>
-                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-                <span>Làm mới</span>
-              </LiquidGlassButton>
-            </div>
+            <>
+              <div className="sm:col-span-3">
+                <CustomSelect
+                  value={bzSort}
+                  onChange={setBzSort}
+                  options={[
+                    { value: 'volume', label: 'Volume cao nhất' },
+                    { value: 'margin', label: 'Chênh lệch (Margin) lớn nhất' },
+                    { value: 'buyDesc', label: 'Giá cao → thấp' },
+                    { value: 'buyAsc', label: 'Giá thấp → cao' },
+                  ]}
+                />
+              </div>
+              <div className="flex items-center gap-2 sm:col-span-3">
+                <LiquidGlassButton
+                  size="md"
+                  className="h-11 flex-1"
+                  variant={onlyWatchlist ? 'accent' : 'secondary'}
+                  active={onlyWatchlist}
+                  onClick={() => setOnlyWatchlist((v) => !v)}
+                >
+                  <span>Đồ F2P</span>
+                </LiquidGlassButton>
+                <LiquidGlassButton
+                  size="md"
+                  className="h-11"
+                  variant="secondary"
+                  onClick={handleRefreshBz}
+                  title="Làm mới giá Bazaar"
+                >
+                  <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+                </LiquidGlassButton>
+              </div>
+            </>
           ) : (
-            <LiquidGlassButton size="sm" variant="primary" onClick={handleScanAh}>
-              {ahLoading ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5" />
-              )}
-              <span>Quét 5 trang BIN mới nhất</span>
-            </LiquidGlassButton>
+            <>
+              <div className="sm:col-span-2">
+                <CustomSelect
+                  value={ahTierFilter}
+                  onChange={setAhTierFilter}
+                  options={[
+                    { value: 'ALL', label: 'Mọi độ hiếm' },
+                    { value: 'COMMON', label: 'COMMON' },
+                    { value: 'UNCOMMON', label: 'UNCOMMON' },
+                    { value: 'RARE', label: 'RARE' },
+                    { value: 'EPIC', label: 'EPIC' },
+                    { value: 'LEGENDARY', label: 'LEGENDARY' },
+                    { value: 'MYTHIC', label: 'MYTHIC' },
+                  ]}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <CustomSelect
+                  value={ahCatFilter}
+                  onChange={setAhCatFilter}
+                  options={[
+                    { value: 'ALL', label: 'Mọi loại' },
+                    { value: 'weapon', label: 'Vũ khí' },
+                    { value: 'armor', label: 'Giáp' },
+                    { value: 'accessories', label: 'Phụ kiện' },
+                    { value: 'misc', label: 'Khác / Pet' },
+                  ]}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <LiquidGlassButton
+                  size="md"
+                  className="h-11 w-full"
+                  variant="primary"
+                  onClick={handleScanAh}
+                >
+                  {ahLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4" />
+                  )}
+                  <span>Quét BIN</span>
+                </LiquidGlassButton>
+              </div>
+            </>
           )}
         </div>
       </LiquidGlassCard>
@@ -182,57 +254,57 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
           </LiquidGlassCard>
 
           <LiquidGlassCard className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
-                <tr>
-                  <th className="px-4 py-3">Sản phẩm</th>
-                  <th className="px-4 py-3 text-right">Mua Ngay (Insta-Buy)</th>
-                  <th className="px-4 py-3 text-right">Bán Ngay (Insta-Sell)</th>
-                  <th className="px-4 py-3 text-right">Chênh lệch (Margin)</th>
-                  <th className="px-4 py-3 text-right">Volume Mua</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                {bzList.map((p) => (
-                  <tr
-                    key={p.id}
-                    onClick={() =>
-                      onOpenWiki({
-                        title: p.id.replace(/_/g, ' '),
-                        itemId: p.id,
-                      })
-                    }
-                    className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
-                  >
-                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-2.5">
-                        <WikiAssetIcon
-                          assetMap={assetMap}
-                          name={p.id.replace(/_/g, ' ')}
-                          size="xs"
-                          rounded="md"
-                        />
-                        <span>{p.id}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
-                      {formatCoins(p.buyPrice)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-cyan-300">
-                      {formatCoins(p.sellPrice)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
-                      {formatCoins(p.margin)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">
-                      {formatCoins(p.buyVolume)}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                  <tr>
+                    <th className="px-4 py-3">Sản phẩm</th>
+                    <th className="px-4 py-3 text-right">Mua Ngay (Insta-Buy)</th>
+                    <th className="px-4 py-3 text-right">Bán Ngay (Insta-Sell)</th>
+                    <th className="px-4 py-3 text-right">Chênh lệch (Margin)</th>
+                    <th className="px-4 py-3 text-right">Volume Mua</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                  {bzList.map((p) => (
+                    <tr
+                      key={p.id}
+                      onClick={() =>
+                        onOpenWiki({
+                          title: p.id.replace(/_/g, ' '),
+                          itemId: p.id,
+                        })
+                      }
+                      className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                    >
+                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                        <div className="flex items-center gap-2.5">
+                          <WikiAssetIcon
+                            assetMap={assetMap}
+                            name={p.id.replace(/_/g, ' ')}
+                            size="xs"
+                            rounded="md"
+                          />
+                          <span>{p.id}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
+                        {formatCoins(p.buyPrice)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-cyan-300">
+                        {formatCoins(p.sellPrice)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
+                        {formatCoins(p.margin)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">
+                        {formatCoins(p.buyVolume)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </LiquidGlassCard>
         </div>
       )}
@@ -240,12 +312,12 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
       {tab === 'ah' && (
         <div className="space-y-3">
           {ahTotal > 0 && (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-zinc-400">
               Đang hiển thị {filteredAh.length} phiên BIN từ 5 trang đầu (Tổng thị trường:{' '}
               {ahTotal.toLocaleString()} auctions).
             </p>
           )}
-          {ahError && <p className="text-sm text-rose-300">{ahError}</p>}
+          {ahError && <p className="text-sm text-rose-600 dark:text-rose-300">{ahError}</p>}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filteredAh.map((a) => (
               <LiquidGlassCard

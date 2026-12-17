@@ -6,6 +6,7 @@ import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -78,14 +79,16 @@ export function EncyclopediaView({
 
   const filteredMobs = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return CURATED_MOBS.filter(
-      (m) =>
-        !q ||
+    return CURATED_MOBS.filter((m) => {
+      if (categoryFilter !== 'ALL' && m.islandId !== categoryFilter) return false;
+      if (!q) return true;
+      return (
         m.name.toLowerCase().includes(q) ||
         m.islandName.toLowerCase().includes(q) ||
         m.drops.some((d) => d.toLowerCase().includes(q))
-    );
-  }, [query]);
+      );
+    });
+  }, [query, categoryFilter]);
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,8 +185,8 @@ export function EncyclopediaView({
           </div>
         </div>
 
-        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-          <div className="relative flex-1">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="relative sm:col-span-8">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
             <input
               value={query}
@@ -192,75 +195,65 @@ export function EncyclopediaView({
                 setPage(1);
               }}
               placeholder="Tìm tên quái, NPC, vật phẩm, vị trí, đồ rơi..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
             />
           </div>
 
-          {mode === 'npcs' && (
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-white/15 dark:bg-[#141821] dark:text-white"
-            >
-              <option value="ALL">Mọi đảo</option>
-              {ISLANDS.map((isl) => (
-                <option key={isl.id} value={isl.id}>
-                  {isl.name}
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="sm:col-span-4">
+            {(mode === 'curated-mobs' || mode === 'npcs') && (
+              <CustomSelect
+                value={categoryFilter}
+                onChange={setCategoryFilter}
+                options={[
+                  { value: 'ALL', label: 'Mọi đảo' },
+                  ...ISLANDS.map((isl) => ({ value: isl.id, label: isl.name })),
+                ]}
+              />
+            )}
 
-          {mode === 'all-items' && (
-            <select
-              value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-white/15 dark:bg-[#141821] dark:text-white"
-            >
-              <option value="ALL">Mọi độ hiếm</option>
-              {['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'MYTHIC', 'SPECIAL'].map(
-                (t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                )
-              )}
-            </select>
-          )}
+            {mode === 'all-items' && (
+              <CustomSelect
+                value={categoryFilter}
+                onChange={(v) => {
+                  setCategoryFilter(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: 'Mọi độ hiếm' },
+                  ...['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'MYTHIC', 'SPECIAL'].map(
+                    (t) => ({ value: t, label: t })
+                  ),
+                ]}
+              />
+            )}
 
-          {mode === 'all-wiki' && (
-            <select
-              value={categoryFilter}
-              onChange={(e) => {
-                setCategoryFilter(e.target.value);
-                setPage(1);
-              }}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-white/15 dark:bg-[#141821] dark:text-white"
-            >
-              <option value="ALL">Mọi danh mục Wiki</option>
-              {[
-                'Mobs',
-                'Bosses',
-                'Non-player characters',
-                'Merchants',
-                'Items',
-                'Weapons',
-                'Armor',
-                'Accessories',
-                'Minions',
-                'Locations',
-                'Events',
-                'Collections',
-              ].map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          )}
+            {mode === 'all-wiki' && (
+              <CustomSelect
+                value={categoryFilter}
+                onChange={(v) => {
+                  setCategoryFilter(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: 'Mọi danh mục Wiki' },
+                  ...[
+                    'Mobs',
+                    'Bosses',
+                    'Non-player characters',
+                    'Merchants',
+                    'Items',
+                    'Weapons',
+                    'Armor',
+                    'Accessories',
+                    'Minions',
+                    'Locations',
+                    'Events',
+                    'Collections',
+                  ].map((c) => ({ value: c, label: c })),
+                ]}
+              />
+            )}
+          </div>
         </div>
       </LiquidGlassCard>
 

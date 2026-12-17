@@ -1,9 +1,19 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Circle, Download, ExternalLink, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  Download,
+  ExternalLink,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 import { ROADMAP_STAGES, ROADMAP_STEPS } from '../data/roadmap';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
@@ -33,21 +43,42 @@ export function RoadmapView({
 }: RoadmapViewProps) {
   const [onlyF2P, setOnlyF2P] = useState(false);
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [stageFilter, setStageFilter] = useState<string>('ALL');
+  const [query, setQuery] = useState('');
+  const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set(['st-1']));
 
   const totalPct = Math.round((completedIds.size / ROADMAP_STEPS.length) * 100);
 
+  const toggleExpand = (id: string) => {
+    setExpandedSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const filteredByStage = useMemo(() => {
-    return ROADMAP_STAGES.map((stage) => {
+    const q = query.trim().toLowerCase();
+    return ROADMAP_STAGES.filter((st) => stageFilter === 'ALL' || st === stageFilter).map((stage) => {
       const allInStage = ROADMAP_STEPS.filter((s) => s.stage === stage);
       const doneInStage = allInStage.filter((s) => completedIds.has(s.id)).length;
       const items = allInStage.filter((s) => {
         if (onlyF2P && !s.f2pPriority) return false;
         if (hideCompleted && completedIds.has(s.id)) return false;
+        if (
+          q &&
+          !s.title.toLowerCase().includes(q) &&
+          !s.description.toLowerCase().includes(q) &&
+          !s.subSteps.some((sub) => sub.toLowerCase().includes(q))
+        ) {
+          return false;
+        }
         return true;
       });
       return { stage, allCount: allInStage.length, doneCount: doneInStage, items };
     });
-  }, [completedIds, onlyF2P, hideCompleted]);
+  }, [completedIds, onlyF2P, hideCompleted, stageFilter, query]);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(Array.from(completedIds), null, 2)], {
@@ -119,16 +150,16 @@ export function RoadmapView({
               Roadmap Nâng Cấp 0 → Endgame (F2P)
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
-              Tiến độ tự động lưu trên trình duyệt ({completedIds.size}/
-              {ROADMAP_STEPS.length} mốc • {totalPct}%).
+              Mỗi mốc lớn đều có hướng dẫn các bước nhỏ cụ thể • Đã xong {completedIds.size}/
+              {ROADMAP_STEPS.length} mốc ({totalPct}%).
               {syncedProfile && (
                 <span className="ml-2 font-semibold text-sky-700 dark:text-sky-300">
-                  • Tài khoản {syncedProfile.username}: SkyBlock Lv.{syncedProfile.skyblockLevel}
+                  • {syncedProfile.username}: SkyBlock Lv.{syncedProfile.skyblockLevel}
                 </span>
               )}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {syncedProfile && (
               <LiquidGlassButton size="sm" variant="primary" onClick={handleAutoSyncFromProfile}>
                 <Sparkles className="h-3.5 w-3.5" />
@@ -164,6 +195,29 @@ export function RoadmapView({
           </div>
         </div>
 
+        {/* Aligned Search & Stage Filter */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="relative sm:col-span-8">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Tìm bước roadmap (vd: Cookie, Zealot, HOTM, Juju, Hyperion)..."
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
+            />
+          </div>
+          <div className="sm:col-span-4">
+            <CustomSelect
+              value={stageFilter}
+              onChange={setStageFilter}
+              options={[
+                { value: 'ALL', label: 'Tất cả 6 giai đoạn' },
+                ...ROADMAP_STAGES.map((st) => ({ value: st, label: st })),
+              ]}
+            />
+          </div>
+        </div>
+
         <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
           <div
             className="h-full rounded-full bg-emerald-500 transition-all duration-300"
@@ -188,6 +242,7 @@ export function RoadmapView({
               <div className="space-y-3">
                 {items.map((step) => {
                   const done = completedIds.has(step.id);
+                  const isOpen = expandedSteps.has(step.id);
                   return (
                     <div
                       key={step.id}
@@ -200,7 +255,7 @@ export function RoadmapView({
                       <div className="flex items-start justify-between gap-3">
                         <button
                           onClick={() => onToggleStep(step.id)}
-                          className="flex items-start gap-3 text-left"
+                          className="flex flex-1 items-start gap-3 text-left cursor-pointer"
                         >
                           {done ? (
                             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -214,14 +269,14 @@ export function RoadmapView({
                             <div className="flex flex-wrap items-center gap-2">
                               <span
                                 className={`font-semibold ${
-                                  done ? 'line-through text-slate-400 dark:text-zinc-400' : 'text-slate-900 dark:text-white'
+                                  done
+                                    ? 'line-through text-slate-400 dark:text-zinc-400'
+                                    : 'text-slate-900 dark:text-white'
                                 }`}
                               >
                                 {step.title}
                               </span>
-                              {step.f2pPriority && (
-                                <LiquidGlassBadge label="F2P Crucial" tone="F2P" />
-                              )}
+                              {step.f2pPriority && <LiquidGlassBadge label="F2P Crucial" tone="F2P" />}
                             </div>
                             <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">{step.description}</p>
                             <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800 dark:border-transparent dark:bg-black/30 dark:text-emerald-200/90">
@@ -231,29 +286,52 @@ export function RoadmapView({
                         </button>
 
                         <div className="flex shrink-0 flex-col gap-1.5">
-                          {step.wikiTitle && (
-                            <LiquidGlassButton
-                              size="sm"
-                              variant="ghost"
-                              onClick={() =>
-                                onOpenWiki({ title: step.wikiTitle!, category: 'Guide' })
-                              }
-                            >
-                              <span>Wiki</span>
-                              <ExternalLink className="h-3 w-3" />
-                            </LiquidGlassButton>
-                          )}
-                          {step.targetIslandId && (
-                            <LiquidGlassButton
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => onNavigateTab('map')}
-                            >
-                              <span>Map</span>
-                            </LiquidGlassButton>
-                          )}
+                          <LiquidGlassButton
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => toggleExpand(step.id)}
+                          >
+                            <span>{step.subSteps.length} bước nhỏ</span>
+                            <ChevronDown
+                              className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                            />
+                          </LiquidGlassButton>
+                          <div className="flex gap-1.5">
+                            {step.wikiTitle && (
+                              <LiquidGlassButton
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => onOpenWiki({ title: step.wikiTitle!, category: 'Guide' })}
+                              >
+                                <span>Wiki</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </LiquidGlassButton>
+                            )}
+                            {step.targetIslandId && (
+                              <LiquidGlassButton
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => onNavigateTab('map')}
+                              >
+                                <span>Map</span>
+                              </LiquidGlassButton>
+                            )}
+                          </div>
                         </div>
                       </div>
+
+                      {isOpen && (
+                        <div className="mt-3 ml-8 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-black/25">
+                          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                            Hướng dẫn từng bước chi tiết
+                          </div>
+                          <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
+                            {step.subSteps.map((sub, i) => (
+                              <li key={i}>{sub}</li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

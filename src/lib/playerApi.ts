@@ -133,7 +133,7 @@ export async function fetchPlayerProfile(
   }
   const d = await res.json();
 
-  const rawLevels = d.memberData?.skills?.levels || d.skills?.levels || {};
+  const rawLevels = d.stats?.skills?.levels || d.memberData?.skills?.levels || d.skills?.levels || {};
   const skills: PlayerSkillEntry[] = Object.keys(SKILL_LABELS).map((key) => {
     const s = rawLevels[key] || {};
     return {
@@ -146,7 +146,7 @@ export async function fetchPlayerProfile(
     };
   });
 
-  const rawSlayers = d.memberData?.stats?.slayer?.bosses || {};
+  const rawSlayers = d.stats?.slayer?.bosses || d.memberData?.stats?.slayer?.bosses || {};
   const slayers: PlayerSlayerEntry[] = Object.keys(SLAYER_LABELS).map((key) => {
     const sl = rawSlayers[key] || {};
     return {
@@ -160,12 +160,13 @@ export async function fetchPlayerProfile(
 
   const skyblockXp = Number(d.skyblockXp || 0);
   const skyblockLevel =
-    Number(d.memberData?.miscStats?.skyblockLevel || 0) || Math.floor(skyblockXp / 100);
+    Number(d.stats?.miscStats?.skyblockLevel || d.memberData?.miscStats?.skyblockLevel || 0) ||
+    Math.floor(skyblockXp / 100);
 
-  const mining = d.memberData?.mining || {};
+  const mining = d.stats?.mining || d.memberData?.mining || {};
   const powder = mining.powder || {};
-  const dungeons = d.memberData?.stats?.dungeons || {};
-  const fairySouls = d.memberData?.playerStats?.fairySouls || {};
+  const dungeons = d.stats?.dungeons || d.memberData?.stats?.dungeons || {};
+  const fairySouls = d.stats?.playerStats?.fairySouls || d.memberData?.playerStats?.fairySouls || {};
   const accBag = d.unparsed?.accessoryBagSettings || {};
 
   return {
@@ -184,7 +185,7 @@ export async function fetchPlayerProfile(
     cookieBuffActive: Boolean(d.cookieBuffActive),
     magicalPower: Number(accBag.highest_magical_power || 0),
     selectedPower: accBag.selected_power || null,
-    skillAverage: Number(d.memberData?.skills?.average || 0),
+    skillAverage: Number(d.stats?.skills?.average || d.memberData?.skills?.average || 0),
     skills,
     catacombsLevel: Number(dungeons.catacombsLevel || 0),
     selectedDungeonClass: dungeons.selectedClass || null,
@@ -195,7 +196,7 @@ export async function fetchPlayerProfile(
     gemstonePowder: Number(powder.gemstone?.total || 0),
     glacitePowder: Number(powder.glacite?.total || 0),
     gardenLevel: Number(d.garden?.gardenLevel || 0),
-    chocolate: Number(d.memberData?.chocolateFactory?.totalChocolate || 0),
+    chocolate: Number(d.chocolateFactory?.totalChocolate || d.memberData?.chocolateFactory?.totalChocolate || 0),
     fairySoulsCollected: Number(fairySouls.collected || 0),
     fairySoulsTotal: Number(fairySouls.total || 242),
     uniqueMinionsCount: Object.keys(d.craftedMinions || {}).length,

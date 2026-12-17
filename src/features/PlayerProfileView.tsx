@@ -23,6 +23,7 @@ import { formatCoins } from '../lib/hypixelApi';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { SKILL_GUIDES } from '../data/skillsAndStats';
 
 interface PlayerProfileViewProps {
   account: PlayerAccount | null;
@@ -40,6 +41,7 @@ export function PlayerProfileView({
   const [ignInput, setIgnInput] = useState(account?.name || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [selectedSkillKey, setSelectedSkillKey] = useState<string>('combat');
 
   const handleSync = async (targetIgn?: string, profileId?: string) => {
     const nameToFetch = (targetIgn ?? ignInput).trim();
@@ -225,16 +227,28 @@ export function PlayerProfileView({
 
           {/* 12 Skills Grid */}
           <LiquidGlassCard className="p-6">
-            <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-              <Award className="h-5 w-5 text-sky-600 dark:text-sky-400" /> 12 Kỹ Năng (Skills)
-            </h3>
+            <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <h3 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+                <Award className="h-5 w-5 text-sky-600 dark:text-sky-400" /> 12 Kỹ Năng (Skills)
+              </h3>
+              <span className="text-xs text-slate-500 dark:text-zinc-400">
+                Bấm vào từng Skill để xem hướng dẫn cách cày cấp nhanh nhất
+              </span>
+            </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {profile.skills.map((s) => {
                 const pct = Math.min(100, Math.round((s.level / s.maxLevel) * 100));
+                const isSelected = selectedSkillKey === s.key;
                 return (
-                  <div
+                  <button
                     key={s.key}
-                    className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]"
+                    type="button"
+                    onClick={() => setSelectedSkillKey(s.key)}
+                    className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'border-sky-500 bg-sky-50 dark:border-sky-400 dark:bg-sky-500/15'
+                        : 'border-slate-200 bg-slate-50 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.03]'
+                    }`}
                   >
                     <div className="flex items-center justify-between text-sm">
                       <span className="font-semibold text-slate-800 dark:text-zinc-100">
@@ -250,10 +264,27 @@ export function PlayerProfileView({
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
+
+            {(() => {
+              const g = SKILL_GUIDES.find((x) => x.key === selectedSkillKey);
+              if (!g) return null;
+              return (
+                <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs dark:border-sky-400/25 dark:bg-sky-500/10">
+                  <div className="font-bold text-sky-800 dark:text-sky-200">
+                    📘 Hướng dẫn nâng nhanh {g.name} ({g.statReward})
+                  </div>
+                  <div className="mt-1.5 grid grid-cols-1 gap-2 text-slate-700 dark:text-zinc-300 md:grid-cols-3">
+                    <div><strong>Đầu game:</strong> {g.earlyMethod}</div>
+                    <div><strong>Giữa/Cuối:</strong> {g.midLateMethod}</div>
+                    <div><strong>Đồ khuyên dùng:</strong> {g.bestGear}</div>
+                  </div>
+                </div>
+              );
+            })()}
           </LiquidGlassCard>
 
           {/* Dungeons, Slayers, Mining & Misc */}

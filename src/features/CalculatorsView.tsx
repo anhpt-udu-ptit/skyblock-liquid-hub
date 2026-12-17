@@ -1,9 +1,19 @@
 import { useMemo, useState } from 'react';
-import { Coins, Cookie, Cpu, HelpCircle, Sparkles, TrendingUp } from 'lucide-react';
+import {
+  Award,
+  Coins,
+  Cookie,
+  Cpu,
+  HelpCircle,
+  Sparkles,
+  Swords,
+  TrendingUp,
+} from 'lucide-react';
 import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
@@ -17,78 +27,39 @@ interface CalculatorsViewProps {
 }
 
 const FAME_RANKS = [
-  { label: 'New Player (1.0x • 4,800 Bits)', mult: 1.0 },
-  { label: 'Settler (1.1x • 5,280 Bits)', mult: 1.1 },
-  { label: 'Citizen (1.2x • 5,760 Bits)', mult: 1.2 },
-  { label: 'Contributor (1.3x • 6,240 Bits)', mult: 1.3 },
-  { label: 'Philanthropist (1.4x • 6,720 Bits)', mult: 1.4 },
-  { label: 'Patron (1.6x • 7,680 Bits)', mult: 1.6 },
-  { label: 'Famous Player (1.8x • 8,640 Bits)', mult: 1.8 },
-  { label: 'Ambassador (2.0x • 9,600 Bits)', mult: 2.0 },
+  { value: 1.0, label: 'New Player (1.0x • 4,800 Bits)' },
+  { value: 1.1, label: 'Settler (1.1x • 5,280 Bits)' },
+  { value: 1.2, label: 'Citizen (1.2x • 5,760 Bits)' },
+  { value: 1.3, label: 'Contributor (1.3x • 6,240 Bits)' },
+  { value: 1.4, label: 'Philanthropist (1.4x • 6,720 Bits)' },
+  { value: 1.6, label: 'Patron (1.6x • 7,680 Bits)' },
+  { value: 1.8, label: 'Famous Player (1.8x • 8,640 Bits)' },
+  { value: 2.0, label: 'Ambassador (2.0x • 9,600 Bits)' },
 ];
 
-interface MinionPreset {
-  id: string;
-  name: string;
-  actionTimeSec: number;
-  baseItemName: string;
-  bazaarId?: string;
-  npcPriceEach: number;
-  itemsPerHarvest: number;
-}
+const BITS_SHOP_ITEMS = [
+  { name: 'God Potion', bazaarId: 'GOD_POTION_2', bitsCost: 1500 },
+  { name: 'Kismet Feather', bazaarId: 'KISMET_FEATHER', bitsCost: 1350 },
+  { name: 'Kat Flower', bazaarId: 'KAT_FLOWER', bitsCost: 500 },
+  { name: 'Heat Core', bazaarId: 'HEAT_CORE', bitsCost: 3000 },
+];
 
-const MINION_PRESETS: MinionPreset[] = [
-  {
-    id: 'slime',
-    name: 'Slime Minion XI (Corrupt Soil + Hopper)',
-    actionTimeSec: 12,
-    baseItemName: 'Slimeball + Sulphur (NPC/Hopper)',
-    npcPriceEach: 30,
-    itemsPerHarvest: 2,
-  },
-  {
-    id: 'snow',
-    name: 'Snow Minion XI (Diamond Spreading)',
-    actionTimeSec: 6.5,
-    baseItemName: 'Snowball + Diamond',
-    npcPriceEach: 2.5,
-    itemsPerHarvest: 4,
-  },
-  {
-    id: 'clay',
-    name: 'Clay Minion XI (Diamond Spreading)',
-    actionTimeSec: 16,
-    baseItemName: 'Clay Ball',
-    npcPriceEach: 4,
-    itemsPerHarvest: 4,
-  },
-  {
-    id: 'redstone',
-    name: 'Redstone Minion XI (Bazaar)',
-    actionTimeSec: 13,
-    baseItemName: 'Enchanted Redstone',
-    bazaarId: 'ENCHANTED_REDSTONE',
-    npcPriceEach: 160,
-    itemsPerHarvest: 4.5,
-  },
-  {
-    id: 'lapis',
-    name: 'Lapis Minion XI (Bazaar)',
-    actionTimeSec: 13,
-    baseItemName: 'Enchanted Lapis',
-    bazaarId: 'ENCHANTED_LAPIS_LAZULI',
-    npcPriceEach: 160,
-    itemsPerHarvest: 6,
-  },
-  {
-    id: 'cobble',
-    name: 'Cobblestone Minion XI (Bazaar)',
-    actionTimeSec: 7,
-    baseItemName: 'Enchanted Cobblestone',
-    bazaarId: 'ENCHANTED_COBBLESTONE',
-    npcPriceEach: 160,
-    itemsPerHarvest: 1,
-  },
+const MINION_PRESETS = [
+  { id: 'slime', name: 'Slime Minion (Corrupt Soil + Hopper)', actionTimeSec: 12, npcPriceEach: 30, itemsPerHarvest: 2 },
+  { id: 'snow', name: 'Snow Minion (Diamond Spreading)', actionTimeSec: 6.5, npcPriceEach: 2.5, itemsPerHarvest: 4 },
+  { id: 'clay', name: 'Clay Minion (Diamond Spreading)', actionTimeSec: 16, npcPriceEach: 4, itemsPerHarvest: 4 },
+  { id: 'redstone', name: 'Redstone Minion (Bazaar)', actionTimeSec: 13, bazaarId: 'ENCHANTED_REDSTONE', npcPriceEach: 160, itemsPerHarvest: 4.5 },
+  { id: 'lapis', name: 'Lapis Minion (Bazaar)', actionTimeSec: 13, bazaarId: 'ENCHANTED_LAPIS_LAZULI', npcPriceEach: 160, itemsPerHarvest: 6 },
+  { id: 'cobble', name: 'Cobblestone Minion (Bazaar)', actionTimeSec: 7, bazaarId: 'ENCHANTED_COBBLESTONE', npcPriceEach: 160, itemsPerHarvest: 1 },
+];
+
+const MINION_FUELS = [
+  { value: 1.0, label: 'Không dùng Fuel (+0%)' },
+  { value: 1.2, label: 'Enchanted Charcoal (+20%)' },
+  { value: 1.25, label: 'Enchanted Lava Bucket (+25%)' },
+  { value: 1.3, label: 'Magma Bucket (+30%)' },
+  { value: 1.35, label: 'Plasma Bucket (+35%)' },
+  { value: 1.9, label: 'Foul Flesh (+90% • 5h)' },
 ];
 
 const POWER_STONES = [
@@ -97,6 +68,7 @@ const POWER_STONES = [
     recommendedMp: 180,
     stoneName: 'Silky (Luxurious Spool) hoặc Bloody',
     bazaarId: 'LUXURIOUS_SPOOL',
+    tuningTip: 'Dồn Tuning Points vào Speed & Crit Damage.',
     reason: 'Tăng mạnh Crit Damage rất rẻ (Luxurious Spool rơi từ Arachne).',
   },
   {
@@ -104,6 +76,7 @@ const POWER_STONES = [
     recommendedMp: 550,
     stoneName: 'Itchy (Furball) hoặc Fortuitous',
     bazaarId: 'FURBALL',
+    tuningTip: 'Dồn Tuning Points vào Attack Speed (đạt 82%+) rồi tới Crit Damage.',
     reason: 'Cân bằng Attack Speed + Crit Chance/Damage cho cung & kiếm.',
   },
   {
@@ -111,6 +84,7 @@ const POWER_STONES = [
     recommendedMp: 700,
     stoneName: 'Sighted (Ender Monocle) hoặc Bizarre',
     bazaarId: 'ENDER_MONOCLE',
+    tuningTip: 'Dồn Tuning Points vào Intelligence hoặc Speed.',
     reason: 'Sighted cực rẻ trên Bazaar và tăng lượng lớn Intelligence.',
   },
   {
@@ -118,30 +92,62 @@ const POWER_STONES = [
     recommendedMp: 600,
     stoneName: 'Hurtful (Magma Urchin) hoặc Bloody',
     bazaarId: 'BEATING_HEART',
+    tuningTip: 'Cân bằng Strength ≈ Crit Damage tỷ lệ 1:1.',
     reason: 'Tối đa hóa DPS cận chiến cùng Tuning Points Attack Speed.',
   },
 ];
 
-export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }: CalculatorsViewProps) {
-  const [subTab, setSubTab] = useState<'flip' | 'cookie' | 'minion' | 'mp'>('flip');
+// Cumulative XP table approx for Lv 1..60
+function getXpForLevel(lv: number): number {
+  const table = [
+    0, 50, 175, 375, 675, 1175, 1925, 2925, 4425, 6425, 9925,
+    14925, 22425, 32425, 47425, 67425, 97425, 147425, 222425, 322425, 522425,
+    822425, 1222425, 1722425, 2322425, 3022425, 3822425, 4722425, 5722425, 6822425, 8022425,
+    9322425, 10722425, 12222425, 13822425, 15522425, 17322425, 19222425, 21222425, 23322425, 25522425,
+    27822425, 30222425, 32722425, 35322425, 38072425, 40972425, 44072425, 47472425, 51172425, 55172425,
+    59472425, 64072425, 68972425, 74172425, 79672425, 85472425, 91572425, 97972425, 104672425, 111672425,
+  ];
+  const clamped = Math.max(0, Math.min(60, Math.round(lv)));
+  return table[clamped] ?? 0;
+}
 
-  // 1. Bazaar Flipper state
+export function CalculatorsView({
+  bazaar,
+  assetMap,
+  syncedProfile,
+  onOpenWiki,
+}: CalculatorsViewProps) {
+  const [subTab, setSubTab] = useState<'flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp'>('flip');
+
+  // 1. Bazaar Flipper
   const [budget, setBudget] = useState<number>(1_000_000);
   const [minVolume, setMinVolume] = useState<number>(50_000);
+  const [flipSort, setFlipSort] = useState<'profit' | 'roi' | 'volume'>('profit');
 
-  // 2. Cookie ROI state
+  // 2. Cookie ROI
   const [fameMult, setFameMult] = useState<number>(1.0);
 
-  // 3. Minion Planner state
+  // 3. Minion Planner
   const [minionId, setMinionId] = useState<string>('slime');
+  const [minionTierMult, setMinionTierMult] = useState<number>(1.0);
   const [minionSlots, setMinionSlots] = useState<number>(16);
-  const [useLavaBucket, setUseLavaBucket] = useState<boolean>(true);
+  const [fuelMult, setFuelMult] = useState<number>(1.25);
   const [useDiamondSpread, setUseDiamondSpread] = useState<boolean>(true);
 
-  // 4. MP Recommender state
+  // 4. MP Recommender
   const [currentMp, setCurrentMp] = useState<number>(150);
 
-  // Bazaar Flip computations (1.25% tax)
+  // 5. Damage Calculator
+  const [weaponDmg, setWeaponDmg] = useState<number>(180);
+  const [strength, setStrength] = useState<number>(350);
+  const [critDmg, setCritDmg] = useState<number>(350);
+  const [additiveBonus, setAdditiveBonus] = useState<number>(120);
+
+  // 6. Skill XP Calculator
+  const [skillStartLv, setSkillStartLv] = useState<number>(15);
+  const [skillTargetLv, setSkillTargetLv] = useState<number>(40);
+  const [xpPerHour, setXpPerHour] = useState<number>(500_000);
+
   const flipCandidates = useMemo(() => {
     const taxRate = 0.0125;
     return Object.values(bazaar)
@@ -153,51 +159,64 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
           p.sellVolume >= minVolume
       )
       .map((p) => {
-        const unitCost = p.sellPrice * 1.001; // buy order slightly above insta-sell
+        const unitCost = p.sellPrice * 1.001;
         const unitRevenue = p.buyPrice * (1 - taxRate);
         const profitPerUnit = unitRevenue - unitCost;
         const maxQty = Math.floor(budget / unitCost);
         const totalProfit = profitPerUnit * Math.min(maxQty, 71680);
         const roiPct = (profitPerUnit / unitCost) * 100;
-        return {
-          ...p,
-          profitPerUnit,
-          maxQty,
-          totalProfit,
-          roiPct,
-        };
+        return { ...p, profitPerUnit, maxQty, totalProfit, roiPct };
       })
-      .filter((x) => x.profitPerUnit > 0 && x.roiPct >= 1 && x.roiPct <= 300)
-      .sort((a, b) => b.totalProfit - a.totalProfit)
-      .slice(0, 20);
-  }, [bazaar, budget, minVolume]);
+      .filter((x) => x.profitPerUnit > 0 && x.roiPct >= 1 && x.roiPct <= 250)
+      .sort((a, b) => {
+        if (flipSort === 'roi') return b.roiPct - a.roiPct;
+        if (flipSort === 'volume') return b.buyVolume - a.buyVolume;
+        return b.totalProfit - a.totalProfit;
+      })
+      .slice(0, 24);
+  }, [bazaar, budget, minVolume, flipSort]);
 
-  // Cookie ROI computations
+  // Cookie ROI
   const cookieProd = bazaar['BOOSTER_COOKIE'];
-  const godPotProd = bazaar['GOD_POTION_2'];
-  const kismetProd = bazaar['KISMET_FEATHER'];
   const bitsEarned = Math.round(4800 * fameMult);
   const cookieBuyPrice = cookieProd?.buyPrice ?? 0;
   const coinsPerBitBreakEven = cookieBuyPrice > 0 ? cookieBuyPrice / bitsEarned : 0;
-  const godPotValuePerBit = godPotProd ? godPotProd.sellPrice / 1500 : 0;
-  const kismetValuePerBit = kismetProd ? kismetProd.sellPrice / 1350 : 0;
-  const bestValuePerBit = Math.max(godPotValuePerBit, kismetValuePerBit);
-  const netCookieProfit = bestValuePerBit * bitsEarned - cookieBuyPrice;
 
-  // Minion computations
+  const bitsBreakdown = BITS_SHOP_ITEMS.map((item) => {
+    const prod = bazaar[item.bazaarId];
+    const sellPrice = prod?.sellPrice ?? 0;
+    const perBit = sellPrice > 0 ? sellPrice / item.bitsCost : 0;
+    const estTotal = perBit * bitsEarned;
+    return { ...item, sellPrice, perBit, estTotal, net: estTotal - cookieBuyPrice };
+  }).sort((a, b) => b.perBit - a.perBit);
+
+  const bestBitsItem = bitsBreakdown[0];
+  const netCookieProfit = bestBitsItem ? bestBitsItem.net : 0;
+
+  // Minion Profit
   const selectedMinion = MINION_PRESETS.find((m) => m.id === minionId) ?? MINION_PRESETS[0];
-  const speedMultiplier = useLavaBucket ? 1.25 : 1.0;
-  const effectiveActionSec = selectedMinion.actionTimeSec / speedMultiplier;
-  // 2 actions = 1 harvest (place + break)
+  const effectiveActionSec = (selectedMinion.actionTimeSec / minionTierMult) / fuelMult;
   const harvestsPerHour = 3600 / (effectiveActionSec * 2);
   let coinPerItem = selectedMinion.npcPriceEach;
   if (selectedMinion.bazaarId && bazaar[selectedMinion.bazaarId]) {
     coinPerItem = bazaar[selectedMinion.bazaarId].sellPrice / 160;
   }
-  const diamondBonusPerHour = useDiamondSpread ? harvestsPerHour * selectedMinion.itemsPerHarvest * 0.1 * 8 : 0;
-  const perMinionHour = harvestsPerHour * selectedMinion.itemsPerHarvest * coinPerItem + diamondBonusPerHour;
+  const diamondBonusPerHour = useDiamondSpread
+    ? harvestsPerHour * selectedMinion.itemsPerHarvest * 0.1 * 8
+    : 0;
+  const perMinionHour =
+    harvestsPerHour * selectedMinion.itemsPerHarvest * coinPerItem + diamondBonusPerHour;
   const totalDayCoins = perMinionHour * 24 * minionSlots;
   const totalWeekCoins = totalDayCoins * 7;
+
+  // Damage Calc
+  const normalDamage = (5 + weaponDmg) * (1 + strength / 100) * (1 + additiveBonus / 100);
+  const critDamage = normalDamage * (1 + critDmg / 100);
+  const strCdRatio = critDmg > 0 ? strength / critDmg : 1;
+
+  // Skill XP Calc
+  const xpNeeded = Math.max(0, getXpForLevel(skillTargetLv) - getXpForLevel(skillStartLv));
+  const hoursNeeded = xpPerHour > 0 ? xpNeeded / xpPerHour : 0;
 
   return (
     <div className="space-y-5">
@@ -205,49 +224,35 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Bộ Công Cụ Tính Toán F2P (Live API)
+              Bộ Công Cụ Tính Toán F2P (6 Máy Tính)
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
-              Tính lãi Bazaar Flip, hòa vốn Booster Cookie, thu nhập Minion và tối ưu Magical Power.
+              Tính lãi Bazaar Flip, Cookie ROI, Minion, Magical Power, Sát Thương và Thời gian cày Skill XP.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'flip' ? 'primary' : 'secondary'}
-              active={subTab === 'flip'}
-              onClick={() => setSubTab('flip')}
-            >
-              <TrendingUp className="h-3.5 w-3.5" />
-              <span>Bazaar Flipper</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'cookie' ? 'primary' : 'secondary'}
-              active={subTab === 'cookie'}
-              onClick={() => setSubTab('cookie')}
-            >
-              <Cookie className="h-3.5 w-3.5" />
-              <span>Cookie ROI</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'minion' ? 'primary' : 'secondary'}
-              active={subTab === 'minion'}
-              onClick={() => setSubTab('minion')}
-            >
-              <Cpu className="h-3.5 w-3.5" />
-              <span>Minion Profit</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'mp' ? 'primary' : 'secondary'}
-              active={subTab === 'mp'}
-              onClick={() => setSubTab('mp')}
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Magical Power</span>
-            </LiquidGlassButton>
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: 'flip', label: 'Bazaar Flipper', icon: TrendingUp },
+              { id: 'cookie', label: 'Cookie ROI', icon: Cookie },
+              { id: 'minion', label: 'Minion Profit', icon: Cpu },
+              { id: 'mp', label: 'Magical Power', icon: Sparkles },
+              { id: 'damage', label: 'Sát Thương', icon: Swords },
+              { id: 'skillxp', label: 'Skill XP', icon: Award },
+            ].map((t) => {
+              const Icon = t.icon;
+              return (
+                <LiquidGlassButton
+                  key={t.id}
+                  size="sm"
+                  variant={subTab === t.id ? 'primary' : 'secondary'}
+                  active={subTab === t.id}
+                  onClick={() => setSubTab(t.id as typeof subTab)}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{t.label}</span>
+                </LiquidGlassButton>
+              );
+            })}
           </div>
         </div>
       </LiquidGlassCard>
@@ -269,9 +274,9 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
           </LiquidGlassCard>
 
           <LiquidGlassCard className="p-5">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div>
-                <div className="flex items-center justify-between">
+                <div className="flex min-h-[22px] items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
                     Ngân sách hiện có (Coins)
                   </label>
@@ -292,22 +297,44 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
                   step={100000}
                   value={budget}
                   onChange={(e) => setBudget(Math.max(1000, Number(e.target.value) || 0))}
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
                 />
               </div>
+
               <div>
-                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                  Thanh khoản tối thiểu (Volume)
-                </label>
-                <select
+                <div className="flex min-h-[22px] items-center">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Thanh khoản tối thiểu (Volume)
+                  </label>
+                </div>
+                <CustomSelect
+                  className="mt-1.5"
                   value={minVolume}
-                  onChange={(e) => setMinVolume(Number(e.target.value))}
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 outline-none dark:border-white/15 dark:bg-[#141821] dark:text-white"
-                >
-                  <option value={10000}>10,000+ (Rộng)</option>
-                  <option value={50000}>50,000+ (Khuyên dùng)</option>
-                  <option value={250000}>250,000+ (Khớp lệnh cực nhanh)</option>
-                </select>
+                  onChange={setMinVolume}
+                  options={[
+                    { value: 10000, label: '10,000+ (Rộng)' },
+                    { value: 50000, label: '50,000+ (Khuyên dùng)' },
+                    { value: 250000, label: '250,000+ (Khớp lệnh cực nhanh)' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <div className="flex min-h-[22px] items-center">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Sắp xếp theo
+                  </label>
+                </div>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={flipSort}
+                  onChange={setFlipSort}
+                  options={[
+                    { value: 'profit', label: 'Tổng lãi dự kiến cao nhất' },
+                    { value: 'roi', label: 'Tỷ suất ROI % cao nhất' },
+                    { value: 'volume', label: 'Volume giao dịch lớn nhất' },
+                  ]}
+                />
               </div>
             </div>
           </LiquidGlassCard>
@@ -381,21 +408,16 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
             </ul>
           </div>
 
-          <div>
+          <div className="max-w-md">
             <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
               Chọn Fame Rank hiện tại của bạn
             </label>
-            <select
+            <CustomSelect
+              className="mt-1.5"
               value={fameMult}
-              onChange={(e) => setFameMult(Number(e.target.value))}
-              className="mt-1.5 w-full max-w-md rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 outline-none dark:border-white/15 dark:bg-[#141821] dark:text-white"
-            >
-              {FAME_RANKS.map((r) => (
-                <option key={r.label} value={r.mult}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+              onChange={setFameMult}
+              options={FAME_RANKS}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -404,7 +426,9 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
               <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-white">
                 {cookieBuyPrice ? `${formatCoins(cookieBuyPrice)} coins` : 'Đang tải...'}
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">Nhận được: {bitsEarned.toLocaleString()} Bits</div>
+              <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                Nhận được: {bitsEarned.toLocaleString()} Bits
+              </div>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
@@ -413,7 +437,7 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
                 {formatCoins(coinsPerBitBreakEven)} coins/Bit
               </div>
               <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                God Potion đổi được ~{formatCoins(godPotValuePerBit)}/Bit
+                Tốt nhất hiện tại: {bestBitsItem?.name} (~{formatCoins(bestBitsItem?.perBit)}/Bit)
               </div>
             </div>
 
@@ -433,6 +457,31 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
               </div>
             </div>
           </div>
+
+          <div>
+            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              So sánh vật phẩm đổi Bits lời nhất (Elizabeth Shop)
+            </h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {bitsBreakdown.map((b) => (
+                <div
+                  key={b.bazaarId}
+                  className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]"
+                >
+                  <div className="flex items-center gap-2">
+                    <WikiAssetIcon assetMap={assetMap} name={b.name} size="xs" rounded="md" />
+                    <span className="font-semibold text-sm text-slate-900 dark:text-white">{b.name}</span>
+                  </div>
+                  <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-zinc-400">
+                    <span>Giá Bits: {b.bitsCost}</span>
+                    <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">
+                      {formatCoins(b.perBit)}/Bit
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </LiquidGlassCard>
       )}
 
@@ -441,55 +490,72 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300">
             💡 <strong>Minion</strong> là đệ tử đặt trên Private Island giúp bạn tự động đào/farm tài nguyên 24/7 ngay cả khi tắt máy. Bảng dưới tính thu nhập thực tế dựa trên giá Bazaar & NPC hiện tại.
           </p>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Loại Minion</label>
-              <select
+              <div className="flex min-h-[22px] items-center">
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Loại Minion</label>
+              </div>
+              <CustomSelect
+                className="mt-1.5"
                 value={minionId}
-                onChange={(e) => setMinionId(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 outline-none dark:border-white/15 dark:bg-[#141821] dark:text-white"
-              >
-                {MINION_PRESETS.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                Số Minion Slots: {minionSlots}
-              </label>
-              <input
-                type="range"
-                min={5}
-                max={31}
-                value={minionSlots}
-                onChange={(e) => setMinionSlots(Number(e.target.value))}
-                className="mt-3 w-full accent-sky-600 dark:accent-sky-400"
+                onChange={setMinionId}
+                options={MINION_PRESETS.map((m) => ({ value: m.id, label: m.name }))}
               />
             </div>
-            <div className="flex flex-col justify-center gap-2 text-sm text-slate-700 dark:text-zinc-200">
-              <label className="flex items-center gap-2 cursor-pointer">
+            <div>
+              <div className="flex min-h-[22px] items-center">
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Cấp độ (Tier)</label>
+              </div>
+              <CustomSelect
+                className="mt-1.5"
+                value={minionTierMult}
+                onChange={setMinionTierMult}
+                options={[
+                  { value: 0.78, label: 'Tier 7 (Rẻ đầu game)' },
+                  { value: 0.9, label: 'Tier 9 (Tầm trung)' },
+                  { value: 1.0, label: 'Tier 11 (Tiêu chuẩn)' },
+                ]}
+              />
+            </div>
+            <div>
+              <div className="flex min-h-[22px] items-center">
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Nhiên liệu (Fuel)</label>
+              </div>
+              <CustomSelect
+                className="mt-1.5"
+                value={fuelMult}
+                onChange={setFuelMult}
+                options={MINION_FUELS}
+              />
+            </div>
+            <div>
+              <div className="flex min-h-[22px] items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Số Minion Slots: {minionSlots}
+                </label>
+              </div>
+              <div className="mt-1.5 flex h-11 flex-col justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 dark:border-white/15 dark:bg-white/[0.04]">
                 <input
-                  type="checkbox"
-                  checked={useLavaBucket}
-                  onChange={(e) => setUseLavaBucket(e.target.checked)}
-                  className="accent-sky-600 dark:accent-sky-400"
+                  type="range"
+                  min={5}
+                  max={31}
+                  value={minionSlots}
+                  onChange={(e) => setMinionSlots(Number(e.target.value))}
+                  className="w-full accent-sky-600 dark:accent-sky-400"
                 />
-                <span>Enchanted Lava Bucket (+25%)</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={useDiamondSpread}
-                  onChange={(e) => setUseDiamondSpread(e.target.checked)}
-                  className="accent-sky-600 dark:accent-sky-400"
-                />
-                <span>Diamond Spreading</span>
-              </label>
+              </div>
             </div>
           </div>
+
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-zinc-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useDiamondSpread}
+              onChange={(e) => setUseDiamondSpread(e.target.checked)}
+              className="accent-sky-600 dark:accent-sky-400"
+            />
+            <span>Gắn Diamond Spreading (+Kim cương phụ trợ)</span>
+          </label>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
@@ -549,27 +615,32 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
               const bz = bazaar[ps.bazaarId];
               const reached = currentMp >= ps.recommendedMp;
               return (
-                <LiquidGlassCard key={ps.goal} className="p-5">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{ps.goal}</h3>
-                    <LiquidGlassBadge
-                      label={reached ? 'Đủ MP' : `Mục tiêu ${ps.recommendedMp} MP`}
-                      tone={reached ? 'F2P' : 'INFO'}
-                    />
+                <LiquidGlassCard key={ps.goal} className="flex flex-col justify-between p-5">
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">{ps.goal}</h3>
+                      <LiquidGlassBadge
+                        label={reached ? 'Đủ MP' : `Mục tiêu ${ps.recommendedMp} MP`}
+                        tone={reached ? 'F2P' : 'INFO'}
+                      />
+                    </div>
+                    <div className="mt-2 flex items-center gap-2.5 text-sm text-sky-700 dark:text-sky-300">
+                      <WikiAssetIcon
+                        assetMap={assetMap}
+                        name={ps.bazaarId.replace(/_/g, ' ')}
+                        size="xs"
+                        rounded="md"
+                      />
+                      <Coins className="h-4 w-4" />
+                      <span>{ps.stoneName}</span>
+                    </div>
+                    <p className="mt-2 text-xs text-slate-600 dark:text-zinc-300">{ps.reason}</p>
+                    <p className="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      🎯 Tuning Points: {ps.tuningTip}
+                    </p>
                   </div>
-                  <div className="mt-2 flex items-center gap-2.5 text-sm text-sky-700 dark:text-sky-300">
-                    <WikiAssetIcon
-                      assetMap={assetMap}
-                      name={ps.bazaarId.replace(/_/g, ' ')}
-                      size="xs"
-                      rounded="md"
-                    />
-                    <Coins className="h-4 w-4" />
-                    <span>{ps.stoneName}</span>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-600 dark:text-zinc-300">{ps.reason}</p>
                   {bz && (
-                    <p className="mt-2 font-mono text-xs text-amber-700 dark:text-amber-300">
+                    <p className="mt-3 border-t border-slate-200 pt-2 font-mono text-xs text-amber-700 dark:border-white/10 dark:text-amber-300">
                       Giá 1 Stone trên Bazaar: {formatCoins(bz.buyPrice)} coins (cần 9 cái)
                     </p>
                   )}
@@ -578,6 +649,138 @@ export function CalculatorsView({ bazaar, assetMap, syncedProfile, onOpenWiki }:
             })}
           </div>
         </div>
+      )}
+
+      {subTab === 'damage' && (
+        <LiquidGlassCard className="p-6 space-y-5">
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300">
+            ⚔️ <strong>Công thức Sát Thương chuẩn SkyBlock:</strong>{' '}
+            <code className="font-mono">(5 + Weapon DMG) × (1 + Strength/100) × (1 + Crit DMG/100) × (1 + Enchant/Combat Bonus%)</code>. Để sát thương cao nhất, luôn giữ <strong>Strength ≈ Crit Damage</strong>!
+          </p>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Weapon Damage</label>
+              <input
+                type="number"
+                value={weaponDmg}
+                onChange={(e) => setWeaponDmg(Math.max(0, Number(e.target.value) || 0))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Strength</label>
+              <input
+                type="number"
+                value={strength}
+                onChange={(e) => setStrength(Math.max(0, Number(e.target.value) || 0))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Crit Damage (%)</label>
+              <input
+                type="number"
+                value={critDmg}
+                onChange={(e) => setCritDmg(Math.max(0, Number(e.target.value) || 0))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Bonus Enchant + Combat (%)</label>
+              <input
+                type="number"
+                value={additiveBonus}
+                onChange={(e) => setAdditiveBonus(Math.max(0, Number(e.target.value) || 0))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="text-xs text-slate-500 dark:text-zinc-400">Sát thương thường (Không Crit)</div>
+              <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-white">
+                {Math.round(normalDamage).toLocaleString('en-US')}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-400/25 dark:bg-sky-500/10">
+              <div className="text-xs text-sky-700 dark:text-sky-200">Sát thương Chí mạng (Crit Hit)</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-sky-700 dark:text-sky-300">
+                {Math.round(critDamage).toLocaleString('en-US')}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-400/25 dark:bg-emerald-500/10">
+              <div className="text-xs text-emerald-700 dark:text-emerald-200">Cân bằng Strength : Crit DMG</div>
+              <div className="mt-1 font-mono text-base font-bold text-emerald-700 dark:text-emerald-300">
+                {strCdRatio > 1.25
+                  ? 'Thừa Strength → Nên tăng thêm Crit DMG'
+                  : strCdRatio < 0.8
+                  ? 'Thừa Crit DMG → Nên tăng thêm Strength'
+                  : 'Cân bằng tốt (~1:1)'}
+              </div>
+            </div>
+          </div>
+        </LiquidGlassCard>
+      )}
+
+      {subTab === 'skillxp' && (
+        <LiquidGlassCard className="p-6 space-y-5">
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300">
+            📈 Tính chính xác lượng <strong>Skill XP</strong> còn thiếu và số giờ cần cày để lên cấp mục tiêu (áp dụng cho Combat, Mining, Farming, Fishing, Enchanting...).
+          </p>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Level hiện tại (0–59)</label>
+              <input
+                type="number"
+                min={0}
+                max={59}
+                value={skillStartLv}
+                onChange={(e) => setSkillStartLv(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Level mục tiêu (1–60)</label>
+              <input
+                type="number"
+                min={1}
+                max={60}
+                value={skillTargetLv}
+                onChange={(e) => setSkillTargetLv(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Tốc độ cày (XP / giờ)</label>
+              <input
+                type="number"
+                min={1000}
+                step={50000}
+                value={xpPerHour}
+                onChange={(e) => setXpPerHour(Math.max(1000, Number(e.target.value) || 1000))}
+                className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+              <div className="text-xs text-slate-500 dark:text-zinc-400">Tổng Skill XP còn thiếu</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
+                {xpNeeded.toLocaleString('en-US')} XP
+              </div>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-400/25 dark:bg-sky-500/10">
+              <div className="text-xs text-sky-700 dark:text-sky-200">Thời gian dự kiến cần cày</div>
+              <div className="mt-1 font-mono text-2xl font-bold text-sky-700 dark:text-sky-300">
+                {hoursNeeded.toFixed(1)} giờ
+              </div>
+            </div>
+          </div>
+        </LiquidGlassCard>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -19,11 +20,15 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
   const [selectedId, setSelectedId] = useState(CRAFTING_RECIPES[0].id);
   const [query, setQuery] = useState('');
   const [stationFilter, setStationFilter] = useState<'ALL' | '3x3 Crafting Table' | 'Dwarven Forge'>('ALL');
+  const [tierFilter, setTierFilter] = useState<string>('ALL');
+  const [catFilter, setCatFilter] = useState<string>('ALL');
 
   const filteredRecipes = useMemo(() => {
     const q = query.trim().toLowerCase();
     return CRAFTING_RECIPES.filter((r) => {
       if (stationFilter !== 'ALL' && r.station !== stationFilter) return false;
+      if (tierFilter !== 'ALL' && r.tierTag !== tierFilter) return false;
+      if (catFilter !== 'ALL' && r.category !== catFilter) return false;
       if (!q) return true;
       return (
         r.name.toLowerCase().includes(q) ||
@@ -31,12 +36,12 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
         r.ingredients.some((i) => i.name.toLowerCase().includes(q))
       );
     });
-  }, [query, stationFilter]);
+  }, [query, stationFilter, tierFilter, catFilter]);
 
   const selected = useMemo(
     () =>
       filteredRecipes.find((r) => r.id === selectedId) ??
-      CRAFTING_RECIPES.find((r) => r.id === selectedId) ??
+      filteredRecipes[0] ??
       CRAFTING_RECIPES[0],
     [filteredRecipes, selectedId]
   );
@@ -63,46 +68,81 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-            Công Thức Chế Tạo 3×3 & Dwarven Forge
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-zinc-400">
-            15 công thức thiết yếu cho F2P — tự động tính chi phí nguyên liệu theo giá Bazaar live.
-          </p>
+      <LiquidGlassCard variant="elevated" className="p-5">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+              Công Thức Chế Tạo Đầy Đủ (F2P → Endgame)
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-zinc-400">
+              {CRAFTING_RECIPES.length} công thức cốt lõi 3×3 & Dwarven Forge — tự động tính giá nguyên liệu theo Bazaar live.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5">
+            {(['ALL', '3x3 Crafting Table', 'Dwarven Forge'] as const).map((st) => (
+              <LiquidGlassButton
+                key={st}
+                size="sm"
+                variant={stationFilter === st ? 'primary' : 'secondary'}
+                active={stationFilter === st}
+                onClick={() => setStationFilter(st)}
+              >
+                {st === 'ALL' ? 'Tất cả trạm' : st === '3x3 Crafting Table' ? 'Bàn 3×3' : 'Forge'}
+              </LiquidGlassButton>
+            ))}
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {(['ALL', '3x3 Crafting Table', 'Dwarven Forge'] as const).map((st) => (
-            <LiquidGlassButton
-              key={st}
-              size="sm"
-              variant={stationFilter === st ? 'primary' : 'ghost'}
-              active={stationFilter === st}
-              onClick={() => setStationFilter(st)}
-            >
-              {st === 'ALL' ? 'Tất cả' : st === '3x3 Crafting Table' ? 'Bàn 3×3' : 'Forge'}
-            </LiquidGlassButton>
-          ))}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Recipe List */}
-        <div className="space-y-3 lg:col-span-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
+        {/* Aligned Filters Row */}
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+          <div className="relative sm:col-span-6">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm công thức..."
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-[#141821]/85 dark:text-white dark:placeholder-zinc-400"
+              placeholder="Tìm tên công thức, nguyên liệu hoặc Collection..."
+              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
             />
           </div>
+          <div className="sm:col-span-3">
+            <CustomSelect
+              value={tierFilter}
+              onChange={setTierFilter}
+              options={[
+                { value: 'ALL', label: 'Mọi giai đoạn' },
+                { value: 'Early / F2P', label: 'Early / F2P' },
+                { value: 'Mid Game', label: 'Mid Game' },
+                { value: 'Late / Endgame', label: 'Late / Endgame' },
+              ]}
+            />
+          </div>
+          <div className="sm:col-span-3">
+            <CustomSelect
+              value={catFilter}
+              onChange={setCatFilter}
+              options={[
+                { value: 'ALL', label: 'Mọi loại đồ' },
+                { value: 'Weapon', label: 'Vũ khí (Weapon)' },
+                { value: 'Armor', label: 'Giáp (Armor)' },
+                { value: 'Tool & Minion', label: 'Công cụ & Minion' },
+                { value: 'Accessory & Utility', label: 'Phụ kiện & Tiện ích' },
+                { value: 'Forge', label: 'Đồ Forge' },
+              ]}
+            />
+          </div>
+        </div>
+      </LiquidGlassCard>
 
-          <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">
-            {filteredRecipes.map((r) => {
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Recipe List */}
+        <div className="max-h-[580px] space-y-2 overflow-y-auto pr-1 lg:col-span-4">
+          {filteredRecipes.length === 0 ? (
+            <LiquidGlassCard className="p-5 text-center text-sm text-slate-500 dark:text-zinc-400">
+              Không tìm thấy công thức khớp bộ lọc.
+            </LiquidGlassCard>
+          ) : (
+            filteredRecipes.map((r) => {
               const active = r.id === selected.id;
               return (
                 <button
@@ -114,11 +154,15 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
                       : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-[#141821]/70 dark:text-zinc-300 dark:hover:border-white/25'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <WikiAssetIcon assetMap={assetMap} name={r.wikiTitle} size="sm" rounded="lg" />
-                    <div>
-                      <div className="font-semibold text-sm">{r.name}</div>
-                      <div className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">{r.collectionReq}</div>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-sm">{r.name}</div>
+                      <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-500 dark:text-zinc-400">
+                        <span>{r.tierTag}</span>
+                        <span>•</span>
+                        <span className="truncate">{r.collectionReq}</span>
+                      </div>
                     </div>
                   </div>
                   {r.station === 'Dwarven Forge' ? (
@@ -128,8 +172,8 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
                   )}
                 </button>
               );
-            })}
-          </div>
+            })
+          )}
         </div>
 
         {/* Recipe Viewer */}
@@ -138,11 +182,17 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
             <div className="flex items-center gap-3.5">
               <WikiAssetIcon assetMap={assetMap} name={selected.wikiTitle} size="lg" />
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <LiquidGlassBadge label={selected.station} tone="INFO" />
-                  <LiquidGlassBadge label={selected.collectionReq} tone="F2P" />
+                  <LiquidGlassBadge
+                    label={selected.tierTag}
+                    tone={selected.tierTag === 'Early / F2P' ? 'F2P' : selected.tierTag === 'Mid Game' ? 'EPIC' : 'LEGENDARY'}
+                  />
+                  <LiquidGlassBadge label={selected.collectionReq} tone="COMMON" />
                 </div>
-                <h2 className="mt-1.5 font-display text-2xl font-bold text-slate-900 dark:text-white">{selected.name}</h2>
+                <h2 className="mt-1.5 font-display text-2xl font-bold text-slate-900 dark:text-white">
+                  {selected.name}
+                </h2>
               </div>
             </div>
             <LiquidGlassButton
