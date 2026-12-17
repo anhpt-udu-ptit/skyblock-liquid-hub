@@ -1,5 +1,18 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, MapPin, Search, Skull, UserCheck } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Circle,
+  Copy,
+  ExternalLink,
+  MapPin,
+  Search,
+  Skull,
+  Sparkles,
+  UserCheck,
+} from 'lucide-react';
 import { CURATED_MOBS } from '../data/curatedMobsItems';
 import { ISLANDS } from '../data/islands';
 import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
@@ -9,6 +22,7 @@ import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { AssetMap } from '../lib/assetMap';
+import type { FairySoulEntry } from '../lib/fairySouls';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 import type { TabId } from '../components/liquid-glass/LiquidGlassNavbar';
 
@@ -32,6 +46,9 @@ export interface HypixelItemEntry {
 interface EncyclopediaViewProps {
   wikiIndex: WikiIndexEntry[];
   hypixelItems: HypixelItemEntry[];
+  fairySouls: FairySoulEntry[];
+  collectedFairySouls: Set<string>;
+  onToggleFairySoul: (id: string) => void;
   bazaar: Record<string, BazaarProduct>;
   assetMap: AssetMap;
   onOpenWiki: (target: WikiDrawerTarget) => void;
@@ -43,15 +60,26 @@ const PAGE_SIZE = 36;
 export function EncyclopediaView({
   wikiIndex,
   hypixelItems,
+  fairySouls,
+  collectedFairySouls,
+  onToggleFairySoul,
   bazaar,
   assetMap,
   onOpenWiki,
   onNavigateTab,
 }: EncyclopediaViewProps) {
-  const [mode, setMode] = useState<'curated-mobs' | 'npcs' | 'all-items' | 'all-wiki'>('curated-mobs');
+  const [mode, setMode] = useState<'curated-mobs' | 'npcs' | 'fairy-souls' | 'all-items' | 'all-wiki'>('curated-mobs');
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [hideCollectedSouls, setHideCollectedSouls] = useState(false);
+  const [copiedCoords, setCopiedCoords] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+
+  const copyCoords = (coords: string) => {
+    Promise.resolve(navigator.clipboard?.writeText(coords)).catch(() => {});
+    setCopiedCoords(coords);
+    setTimeout(() => setCopiedCoords(null), 1500);
+  };
 
   const allCuratedNpcs = useMemo(() => {
     const curated = ISLANDS.flatMap((isl) =>
@@ -131,6 +159,32 @@ export function EncyclopediaView({
     });
   }, [hypixelItems, query, categoryFilter]);
 
+  const soulAreas = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of fairySouls) {
+      counts.set(s.area, (counts.get(s.area) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([area, count]) => ({
+      value: area,
+      label: `${area} (${count})`,
+    }));
+  }, [fairySouls]);
+
+  const filteredSouls = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return fairySouls.filter((s) => {
+      if (categoryFilter !== 'ALL' && s.area !== categoryFilter) return false;
+      if (hideCollectedSouls && collectedFairySouls.has(s.id)) return false;
+      if (!q) return true;
+      return (
+        s.area.toLowerCase().includes(q) ||
+        s.location.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q) ||
+        s.coords.toLowerCase().includes(q)
+      );
+    });
+  }, [fairySouls, categoryFilter, hideCollectedSouls, collectedFairySouls, query]);
+
   const filteredWiki = useMemo(() => {
     const q = query.trim().toLowerCase();
     return wikiIndex.filter((w) => {
@@ -143,6 +197,8 @@ export function EncyclopediaView({
   const totalItemsCount =
     mode === 'npcs'
       ? filteredNpcs.length
+      : mode === 'fairy-souls'
+      ? filteredSouls.length
       : mode === 'all-items'
       ? filteredItems.length
       : mode === 'all-wiki'
@@ -154,6 +210,11 @@ export function EncyclopediaView({
   const pagedNpcs = useMemo(
     () => filteredNpcs.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
     [filteredNpcs, safePage]
+  );
+
+  const pagedSouls = useMemo(
+    () => filteredSouls.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredSouls, safePage]
   );
 
   const pagedItems = useMemo(
@@ -207,6 +268,15 @@ export function EncyclopediaView({
             </LiquidGlassButton>
             <LiquidGlassButton
               size="sm"
+              variant={mode === 'fairy-souls' ? 'primary' : 'secondary'}
+              active={mode === 'fairy-souls'}
+              onClick={() => switchMode('fairy-souls')}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-fuchsia-500 dark:text-fuchsia-300" />
+              <span>Fairy Souls ({fairySouls.length})</span>
+            </LiquidGlassButton>
+            <LiquidGlassButton
+              size="sm"
               variant={mode === 'all-items' ? 'primary' : 'secondary'}
               active={mode === 'all-items'}
               onClick={() => switchMode('all-items')}
@@ -250,6 +320,20 @@ export function EncyclopediaView({
                   { value: 'ALL', label: 'Mọi đảo' },
                   ...ISLANDS.map((isl) => ({ value: isl.id, label: isl.name })),
                   ...(mode === 'npcs' ? [{ value: 'wiki-other', label: 'NPC khác từ Wiki' }] : []),
+                ]}
+              />
+            )}
+
+            {mode === 'fairy-souls' && (
+              <CustomSelect
+                value={categoryFilter}
+                onChange={(v) => {
+                  setCategoryFilter(v);
+                  setPage(1);
+                }}
+                options={[
+                  { value: 'ALL', label: `Mọi khu vực (${fairySouls.length})` },
+                  ...soulAreas,
                 ]}
               />
             )}
@@ -386,6 +470,100 @@ export function EncyclopediaView({
         )
       )}
 
+      {mode === 'fairy-souls' && (
+        <div className="space-y-4">
+          <LiquidGlassCard className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <div className="text-xs text-slate-700 dark:text-zinc-200">
+              <strong className="text-fuchsia-700 dark:text-fuchsia-300">
+                Đã nhặt {collectedFairySouls.size}/{fairySouls.length} Fairy Souls
+              </strong>{' '}
+              • Mang về đổi tại <strong>Tia the Fairy</strong> (Hub Wilderness:{' '}
+              <code className="font-mono text-amber-700 dark:text-amber-300">120, 65, 148</code>) để tăng vĩnh viễn HP, Defense, Strength & SkyBlock XP.
+            </div>
+            <LiquidGlassButton
+              size="sm"
+              variant={hideCollectedSouls ? 'primary' : 'secondary'}
+              onClick={() => {
+                setHideCollectedSouls((v) => !v);
+                setPage(1);
+              }}
+            >
+              <span>{hideCollectedSouls ? 'Đang ẩn đã nhặt' : 'Ẩn đã nhặt'}</span>
+            </LiquidGlassButton>
+          </LiquidGlassCard>
+
+          {pagedSouls.length === 0 ? (
+            <LiquidGlassCard className="p-6 text-center text-sm text-slate-500 dark:text-zinc-400">
+              Không tìm thấy Fairy Soul nào khớp bộ lọc hiện tại.
+            </LiquidGlassCard>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {pagedSouls.map((soul) => {
+                const done = collectedFairySouls.has(soul.id);
+                return (
+                  <LiquidGlassCard
+                    key={soul.id}
+                    className={`p-4 transition-all ${
+                      done
+                        ? 'border-emerald-300 bg-emerald-50/60 opacity-80 dark:border-emerald-400/25 dark:bg-emerald-500/[0.06]'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onToggleFairySoul(soul.id)}
+                        className="flex flex-1 items-start gap-2.5 text-left cursor-pointer"
+                      >
+                        {done ? (
+                          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Circle className="mt-0.5 h-4 w-4 shrink-0 text-fuchsia-500 dark:text-fuchsia-400" />
+                        )}
+                        <div className="min-w-0">
+                          <div
+                            className={`text-sm font-semibold ${
+                              done ? 'line-through text-slate-400 dark:text-zinc-400' : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            #{soul.number} • {soul.location}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <LiquidGlassBadge label={soul.area} tone="INFO" />
+                            {soul.walkable === 'No' && (
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                                Cần AOTE/Pearl
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => copyCoords(soul.coords)}
+                        title="Sao chép tọa độ"
+                        className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-700 hover:border-sky-400 dark:border-white/15 dark:bg-black/40 dark:text-zinc-200 cursor-pointer"
+                      >
+                        <span>{soul.coords}</span>
+                        {copiedCoords === soul.coords ? (
+                          <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3 w-3 text-slate-400 dark:text-zinc-400" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="mt-2.5 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                      {soul.description}
+                    </p>
+                  </LiquidGlassCard>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {mode === 'all-items' && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {pagedItems.map((item) => {
@@ -462,7 +640,7 @@ export function EncyclopediaView({
         </div>
       )}
 
-      {(mode === 'npcs' || mode === 'all-items' || mode === 'all-wiki') && totalPages > 1 && (
+      {(mode === 'npcs' || mode === 'fairy-souls' || mode === 'all-items' || mode === 'all-wiki') && totalPages > 1 && (
         <div className="flex items-center justify-center gap-3 pt-2">
           <LiquidGlassButton
             size="sm"

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
+  Circle,
   Copy,
   ExternalLink,
   Layers,
@@ -9,6 +11,7 @@ import {
   RotateCcw,
   Search,
   Skull,
+  Sparkles,
   UserCheck,
   ZoomIn,
   ZoomOut,
@@ -19,6 +22,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import type { AssetMap } from '../lib/assetMap';
+import type { FairySoulEntry } from '../lib/fairySouls';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 
 export interface IslandMapMeta {
@@ -50,15 +54,26 @@ function parseCoordsXZ(coordsStr: string): { x: number; z: number } | null {
 interface WorldMapViewProps {
   assetMap: AssetMap;
   islandMaps: Record<string, IslandMapMeta>;
+  fairySouls: FairySoulEntry[];
+  collectedFairySouls: Set<string>;
+  onToggleFairySoul: (id: string) => void;
   onOpenWiki: (target: WikiDrawerTarget) => void;
 }
 
-export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewProps) {
+export function WorldMapView({
+  assetMap,
+  islandMaps,
+  fairySouls,
+  collectedFairySouls,
+  onToggleFairySoul,
+  onOpenWiki,
+}: WorldMapViewProps) {
   const [selectedId, setSelectedId] = useState<string>('hub');
   const [viewMode, setViewMode] = useState<'real' | 'network'>('real');
-  const [detailTab, setDetailTab] = useState<'npcs' | 'zones' | 'mobs'>('npcs');
+  const [detailTab, setDetailTab] = useState<'npcs' | 'zones' | 'mobs' | 'souls'>('npcs');
   const [showNpcPins, setShowNpcPins] = useState(true);
   const [showZonePins, setShowZonePins] = useState(true);
+  const [showSoulPins, setShowSoulPins] = useState(false);
   const [filterSkill, setFilterSkill] = useState<string>('ALL');
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -100,17 +115,28 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
     return ISLANDS.filter((i) => i.skillFocus === filterSkill || i.id === 'hub');
   }, [filterSkill]);
 
+  const islandSouls = useMemo(
+    () => fairySouls.filter((s) => s.islandId === selectedIsland.id),
+    [fairySouls, selectedIsland.id]
+  );
+
+  const islandSoulsDone = useMemo(
+    () => islandSouls.filter((s) => collectedFairySouls.has(s.id)).length,
+    [islandSouls, collectedFairySouls]
+  );
+
   const mapPins = useMemo(() => {
     const cal = selectedIsland.mapCalibration;
     const bounds = selectedIsland.mapBounds;
     if (!cal && !bounds) return [];
     const pins: Array<{
       id: string;
-      kind: 'npc' | 'zone';
+      kind: 'npc' | 'zone' | 'soul';
       label: string;
       coords: string;
       xPct: number;
       yPct: number;
+      done?: boolean;
     }> = [];
 
     const toPct = (x: number, z: number) => {
@@ -142,8 +168,23 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
         pins.push({ id: `zone-${zone.name}`, kind: 'zone', label: zone.name, coords: zone.coords, xPct, yPct });
       }
     }
+    if (showSoulPins) {
+      for (const soul of islandSouls) {
+        if (soul.x == null || soul.z == null) continue;
+        const { xPct, yPct } = toPct(soul.x, soul.z);
+        pins.push({
+          id: `soul-${soul.id}`,
+          kind: 'soul',
+          label: `Soul #${soul.number}`,
+          coords: soul.coords,
+          xPct,
+          yPct,
+          done: collectedFairySouls.has(soul.id),
+        });
+      }
+    }
     return pins;
-  }, [selectedIsland, showNpcPins, showZonePins]);
+  }, [selectedIsland, showNpcPins, showZonePins, showSoulPins, islandSouls, collectedFairySouls]);
 
   const quickSearchResults = useMemo(() => {
     const q = mapQuery.trim().toLowerCase();
@@ -323,6 +364,14 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
                     <MapPin className="h-3.5 w-3.5" />
                     <span>Pin Khu vực</span>
                   </LiquidGlassButton>
+                  <LiquidGlassButton
+                    size="sm"
+                    variant={showSoulPins ? 'primary' : 'secondary'}
+                    onClick={() => setShowSoulPins((v) => !v)}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-fuchsia-400" />
+                    <span>Fairy Souls ({islandSouls.length})</span>
+                  </LiquidGlassButton>
                 </>
               ) : (
                 ['ALL', 'Combat', 'Mining', 'Farming', 'Foraging', 'Fishing', 'Rift'].map((skill) => (
@@ -421,30 +470,42 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
                         onClick={(e) => {
                           e.stopPropagation();
                           setHighlightedName(pin.label);
-                          setDetailTab(pin.kind === 'npc' ? 'npcs' : 'zones');
+                          setDetailTab(
+                            pin.kind === 'npc' ? 'npcs' : pin.kind === 'zone' ? 'zones' : 'souls'
+                          );
                         }}
                         style={{ left: `${pin.xPct}%`, top: `${pin.yPct}%` }}
                         title={`${pin.label} (${pin.coords})`}
                         className={`group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-transform ${
                           isHi ? 'z-30 scale-125' : 'z-10 hover:z-20 hover:scale-110'
-                        }`}
+                        } ${pin.done ? 'opacity-45' : ''}`}
                       >
-                        <div className="flex flex-col items-center">
+                        {pin.kind === 'soul' ? (
                           <div
-                            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-md whitespace-nowrap ${
-                              pin.kind === 'npc'
-                                ? 'border-white bg-sky-600 text-white'
-                                : 'border-white bg-emerald-600 text-white'
-                            } ${isHi ? 'ring-2 ring-amber-300' : ''}`}
-                          >
-                            <span>{pin.label}</span>
-                          </div>
-                          <span
-                            className={`mt-0.5 h-2 w-2 rounded-full border border-white shadow ${
-                              pin.kind === 'npc' ? 'bg-sky-400' : 'bg-emerald-400'
+                            className={`flex h-4 w-4 items-center justify-center rounded-full border border-white bg-fuchsia-600 text-[9px] font-bold text-white shadow-md ${
+                              isHi ? 'ring-2 ring-amber-300 scale-125' : ''
                             }`}
-                          />
-                        </div>
+                          >
+                            ✦
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center">
+                            <div
+                              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-md whitespace-nowrap ${
+                                pin.kind === 'npc'
+                                  ? 'border-white bg-sky-600 text-white'
+                                  : 'border-white bg-emerald-600 text-white'
+                              } ${isHi ? 'ring-2 ring-amber-300' : ''}`}
+                            >
+                              <span>{pin.label}</span>
+                            </div>
+                            <span
+                              className={`mt-0.5 h-2 w-2 rounded-full border border-white shadow ${
+                                pin.kind === 'npc' ? 'bg-sky-400' : 'bg-emerald-400'
+                              }`}
+                            />
+                          </div>
+                        )}
                       </button>
                     );
                   })}
@@ -558,7 +619,7 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
           </div>
 
           {/* Sub-tabs inside panel */}
-          <div className="mt-4 flex gap-1.5 border-b border-slate-200 pb-3 dark:border-white/10">
+          <div className="mt-4 flex flex-wrap gap-1.5 border-b border-slate-200 pb-3 dark:border-white/10">
             <LiquidGlassButton
               size="sm"
               variant={detailTab === 'npcs' ? 'primary' : 'ghost'}
@@ -576,6 +637,15 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
             >
               <MapPin className="h-3.5 w-3.5" />
               <span>Khu vực ({selectedIsland.zones.length})</span>
+            </LiquidGlassButton>
+            <LiquidGlassButton
+              size="sm"
+              variant={detailTab === 'souls' ? 'primary' : 'ghost'}
+              active={detailTab === 'souls'}
+              onClick={() => setDetailTab('souls')}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-fuchsia-500 dark:text-fuchsia-400" />
+              <span>Fairy Souls ({islandSoulsDone}/{islandSouls.length})</span>
             </LiquidGlassButton>
             <LiquidGlassButton
               size="sm"
@@ -668,6 +738,74 @@ export function WorldMapView({ assetMap, islandMaps, onOpenWiki }: WorldMapViewP
                   </div>
                 );
               })}
+
+            {detailTab === 'souls' &&
+              (islandSouls.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  Không có Fairy Soul cố định trên đảo này. Xem toàn bộ 293 Fairy Souls tại tab Kho Wiki → Fairy Souls.
+                </p>
+              ) : (
+                islandSouls.map((soul) => {
+                  const done = collectedFairySouls.has(soul.id);
+                  const isHit = highlightedName === `Soul #${soul.number}`;
+                  return (
+                    <div
+                      key={soul.id}
+                      className={`rounded-xl border p-3 transition-colors ${
+                        isHit
+                          ? 'border-fuchsia-500 bg-fuchsia-50 dark:border-fuchsia-400 dark:bg-fuchsia-500/15'
+                          : done
+                          ? 'border-emerald-300 bg-emerald-50/70 opacity-80 dark:border-emerald-400/25 dark:bg-emerald-500/[0.06]'
+                          : 'border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/[0.03]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onToggleFairySoul(soul.id)}
+                          className="flex flex-1 items-start gap-2.5 text-left cursor-pointer"
+                        >
+                          {done ? (
+                            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Circle className="mt-0.5 h-4 w-4 shrink-0 text-fuchsia-500 dark:text-fuchsia-400" />
+                          )}
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`text-xs font-bold ${
+                                  done ? 'line-through text-slate-400 dark:text-zinc-400' : 'text-slate-900 dark:text-white'
+                                }`}
+                              >
+                                #{soul.number} • {soul.location}
+                              </span>
+                              {soul.walkable === 'No' && (
+                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                                  Cần AOTE/Pearl
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{soul.description}</p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copyText(soul.coords)}
+                          title="Sao chép tọa độ"
+                          className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-mono text-[11px] text-slate-700 hover:border-sky-400 dark:border-white/15 dark:bg-black/40 dark:text-zinc-200 cursor-pointer"
+                        >
+                          <span>{soul.coords}</span>
+                          {copiedCoords === soul.coords ? (
+                            <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3 w-3 text-slate-400 dark:text-zinc-400" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              ))}
 
             {detailTab === 'mobs' &&
               (selectedIsland.keyMobs.length === 0 ? (

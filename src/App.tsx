@@ -10,6 +10,7 @@ import {
   type WikiDrawerTarget,
 } from './components/liquid-glass/WikiLiveDrawer';
 import type { AssetMap } from './lib/assetMap';
+import type { FairySoulEntry } from './lib/fairySouls';
 import type { PlayerAccount, SyncedPlayerProfile } from './lib/playerApi';
 import {
   fetchBazaar,
@@ -40,6 +41,7 @@ const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
 const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
 const PLAYER_STORAGE_KEY = 'skyblock_liquid_hub_player_v1';
 const SCALE_STORAGE_KEY = 'skyblock_liquid_hub_scale_v1';
+const FAIRY_SOULS_STORAGE_KEY = 'skyblock_liquid_hub_fairysouls_v1';
 const VALID_ROADMAP_IDS = new Set(ROADMAP_STEPS.map((s) => s.id));
 
 function isValidStoredProfile(p: unknown): p is SyncedPlayerProfile {
@@ -107,6 +109,19 @@ export function App() {
   const [hypixelItems, setHypixelItems] = useState<HypixelItemEntry[]>([]);
   const [assetMap, setAssetMap] = useState<AssetMap>({});
   const [islandMaps, setIslandMaps] = useState<Record<string, IslandMapMeta>>({});
+  const [fairySouls, setFairySouls] = useState<FairySoulEntry[]>([]);
+  const [collectedFairySouls, setCollectedFairySouls] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(FAIRY_SOULS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return new Set(parsed.map(String));
+      }
+    } catch {
+      // ignore
+    }
+    return new Set();
+  });
 
   const [syncedAccount, setSyncedAccount] = useState<PlayerAccount | null>(() => {
     try {
@@ -179,6 +194,23 @@ export function App() {
     }
   }, [completedIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAIRY_SOULS_STORAGE_KEY, JSON.stringify(Array.from(collectedFairySouls)));
+    } catch {
+      // ignore
+    }
+  }, [collectedFairySouls]);
+
+  const toggleFairySoul = (id: string) => {
+    setCollectedFairySouls((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
   const loadMarketAndElection = useCallback(async (force = false) => {
     try {
       const [bz, el] = await Promise.all([fetchBazaar(force), fetchElection(force)]);
@@ -197,12 +229,14 @@ export function App() {
       fetch('/data/hypixel-items.json').then((r) => (r.ok ? r.json() : [])),
       fetch('/data/wiki-assets.json').then((r) => (r.ok ? r.json() : {})),
       fetch('/data/island-maps.json').then((r) => (r.ok ? r.json() : {})),
+      fetch('/data/fairy-souls.json').then((r) => (r.ok ? r.json() : [])),
     ])
-      .then(([w, items, assets, maps]) => {
+      .then(([w, items, assets, maps, souls]) => {
         setWikiIndex(Array.isArray(w) ? w : []);
         setHypixelItems(Array.isArray(items) ? items : []);
         setAssetMap(assets && typeof assets === 'object' ? (assets as AssetMap) : {});
         setIslandMaps(maps && typeof maps === 'object' ? (maps as Record<string, IslandMapMeta>) : {});
+        setFairySouls(Array.isArray(souls) ? (souls as FairySoulEntry[]) : []);
       })
       .catch(() => {
         // fallback empty if not synced
@@ -347,6 +381,9 @@ export function App() {
           <WorldMapView
             assetMap={assetMap}
             islandMaps={islandMaps}
+            fairySouls={fairySouls}
+            collectedFairySouls={collectedFairySouls}
+            onToggleFairySoul={toggleFairySoul}
             onOpenWiki={setWikiTarget}
           />
         )}
@@ -371,6 +408,9 @@ export function App() {
           <EncyclopediaView
             wikiIndex={wikiIndex}
             hypixelItems={hypixelItems}
+            fairySouls={fairySouls}
+            collectedFairySouls={collectedFairySouls}
+            onToggleFairySoul={toggleFairySoul}
             bazaar={bazaar}
             assetMap={assetMap}
             onOpenWiki={setWikiTarget}
