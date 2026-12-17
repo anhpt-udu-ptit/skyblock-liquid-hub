@@ -16,7 +16,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { EVENT_DETAIL_GUIDES, FEATURE_GUIDES } from '../data/eventsAndFeatures';
-import { SKILL_GUIDES, STAT_GUIDES } from '../data/skillsAndStats';
+import { SKILL_GLOBAL_TIPS, SKILL_GUIDES, STAT_GUIDES } from '../data/skillsAndStats';
 import { formatCountdown, getUpcomingEvents } from '../lib/skyblockTime';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
@@ -86,7 +86,13 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
   });
 
   const skills = SKILL_GUIDES.filter(
-    (s) => !q || s.name.toLowerCase().includes(q) || s.earlyMethod.toLowerCase().includes(q) || s.midLateMethod.toLowerCase().includes(q)
+    (s) =>
+      !q ||
+      s.name.toLowerCase().includes(q) ||
+      s.earlyMethod.toLowerCase().includes(q) ||
+      s.midLateMethod.toLowerCase().includes(q) ||
+      s.wisdomSources.toLowerCase().includes(q) ||
+      s.proTips.some((t) => t.toLowerCase().includes(q))
   );
 
   return (
@@ -325,6 +331,23 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
 
       {subTab === 'skills' && (
         <div className="space-y-6">
+          <LiquidGlassCard className="p-5">
+            <h2 className="mb-3 flex items-center gap-2 font-display text-base font-bold text-amber-800 dark:text-amber-300">
+              <Sparkles className="h-4 w-4" /> Mẹo Vàng Tăng Tốc Mọi Skill (Skill Wisdom & Buffs)
+            </h2>
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+              {SKILL_GLOBAL_TIPS.map((tip) => (
+                <div
+                  key={tip.title}
+                  className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs dark:border-amber-400/20 dark:bg-amber-500/[0.07]"
+                >
+                  <div className="font-bold text-slate-900 dark:text-white">{tip.title}</div>
+                  <p className="mt-1 leading-relaxed text-slate-700 dark:text-zinc-300">{tip.detail}</p>
+                </div>
+              ))}
+            </div>
+          </LiquidGlassCard>
+
           <div>
             <h2 className="mb-3 font-display text-lg font-bold text-slate-900 dark:text-white">
               Cách Nâng Nhanh 12 Skills (0 → Max Level)
@@ -343,7 +366,15 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
                     <div className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-zinc-300">
                       <div><strong className="text-slate-900 dark:text-white">• Đầu game:</strong> {s.earlyMethod}</div>
                       <div><strong className="text-slate-900 dark:text-white">• Giữa/Cuối:</strong> {s.midLateMethod}</div>
+                      <div><strong className="text-amber-700 dark:text-amber-300">• Wisdom / Buff:</strong> {s.wisdomSources}</div>
                     </div>
+                    {s.proTips.length > 0 && (
+                      <ul className="mt-2.5 space-y-1 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-900 dark:border-emerald-400/20 dark:bg-emerald-500/[0.08] dark:text-emerald-200">
+                        {s.proTips.map((tip, i) => (
+                          <li key={i}>💡 {tip}</li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                   <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-800 dark:border-sky-400/20 dark:bg-sky-500/10 dark:text-sky-200">
                     🛡️ Đồ khuyên dùng: {s.bestGear}

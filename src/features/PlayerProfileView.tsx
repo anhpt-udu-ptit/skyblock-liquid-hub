@@ -288,11 +288,19 @@ export function PlayerProfileView({
                   <div className="font-bold text-sky-800 dark:text-sky-200">
                     📘 Hướng dẫn nâng nhanh {g.name} ({g.statReward})
                   </div>
-                  <div className="mt-1.5 grid grid-cols-1 gap-2 text-slate-700 dark:text-zinc-300 md:grid-cols-3">
+                  <div className="mt-1.5 grid grid-cols-1 gap-2 text-slate-700 dark:text-zinc-300 md:grid-cols-2">
                     <div><strong>Đầu game:</strong> {g.earlyMethod}</div>
                     <div><strong>Giữa/Cuối:</strong> {g.midLateMethod}</div>
                     <div><strong>Đồ khuyên dùng:</strong> {g.bestGear}</div>
+                    <div><strong>Wisdom / Buff:</strong> {g.wisdomSources}</div>
                   </div>
+                  {g.proTips.length > 0 && (
+                    <ul className="mt-2 space-y-1 border-t border-sky-200/70 pt-2 text-slate-700 dark:border-sky-400/20 dark:text-zinc-300">
+                      {g.proTips.map((tip, i) => (
+                        <li key={i}>💡 {tip}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               );
             })()}

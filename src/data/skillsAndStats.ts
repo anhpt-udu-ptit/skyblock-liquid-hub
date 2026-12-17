@@ -6,6 +6,8 @@ export interface SkillGuide {
   earlyMethod: string;
   midLateMethod: string;
   bestGear: string;
+  wisdomSources: string;
+  proTips: string[];
 }
 
 export interface StatGuide {
@@ -14,6 +16,29 @@ export interface StatGuide {
   howToIncrease: string[];
 }
 
+export const SKILL_GLOBAL_TIPS: Array<{ title: string; detail: string }> = [
+  {
+    title: 'Booster Cookie (+25 Wisdom) & God Potion',
+    detail: 'Luôn duy trì cặp đôi này khi cày Skill: Booster Cookie cộng +25 Wisdom cho mọi kỹ năng, God Potion cộng thêm các buff Experience Boost.',
+  },
+  {
+    title: 'Canh Mayor Derpy (+50% toàn bộ Skill XP)',
+    detail: 'Giữ sẵn Minions (Snow/Ice/Clay/Melon) và nguyên liệu Alchemy/Carpentry; chờ Derpy làm Mayor để thu hoạch hoặc pha chế nhận +50% XP.',
+  },
+  {
+    title: 'Đeo đúng Pet + gắn Exp Share cho Pet phụ',
+    detail: 'Mỗi Skill có Pet tăng Wisdom riêng (Wolf, Silverfish, Rabbit, Ocelot, Squid, Guardian...). Đeo đúng Pet vừa tăng nhanh Skill chính vừa kéo Taming.',
+  },
+  {
+    title: 'Enchant & Reforge tăng Wisdom trên công cụ',
+    detail: 'Dùng Champion (Kiếm), Cultivating (Cuốc), Compact (Cuốc đào), Expertise (Cần câu) và Foraging Wisdom Boosters (Bazaar) để cộng dồn Wisdom.',
+  },
+  {
+    title: 'Tận dụng Sự kiện & Milestones',
+    detail: 'Cole (Mining Fiesta), Marina (Fishing Festival), Bestiary Milestones (Combat XP khổng lồ) và Hina’s Chapters (Galatea Foraging/Hunting XP).',
+  },
+];
+
 export const SKILL_GUIDES: SkillGuide[] = [
   {
     key: 'combat',
@@ -21,8 +46,13 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 60,
     statReward: '+0.5% Crit Chance & +4% sát thương mob mỗi cấp',
     earlyMethod: 'Đánh Crypt Ghoul ở Hub (-152, 65, -90) hoặc Enderman ở The End để lên Combat 12–18.',
-    midLateMethod: 'Chạy Catacombs F6 (Rose Run / Terracotta), làm Bestiary Milestones và cày Rev/Eman Slayer.',
-    bestGear: 'Wolf Pet (tăng +30% Combat XP) + God Potion + Booster Cookie.',
+    midLateMethod: 'Chạy Catacombs F6 (Rose Run / Terracotta), farm Ghost (Dwarven Mines), Bestiary Milestones và cày Rev/Eman Slayer.',
+    bestGear: 'Wolf Pet (tăng +30% Combat Wisdom) + God Potion + Booster Cookie.',
+    wisdomSources: 'Wolf Pet, Enchant Champion (vũ khí), Veteran Attribute, Slayer/Dungeon Buffs.',
+    proTips: [
+      'Cày Bestiary Milestones cho các mob dễ (Crypt Ghoul, Enderman, Spider) để nhận hàng triệu Combat XP miễn phí.',
+      'Chạy F6 Solo (hoặc Party) tới giai đoạn Terracotta rồi thoát (Rose Run) hoặc dùng Soul Whip farm Ghost ở Dwarven Mines.',
+    ],
   },
   {
     key: 'mining',
@@ -30,8 +60,13 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 60,
     statReward: '+1–2 Defense mỗi cấp',
     earlyMethod: 'Đào ở Deep Caverns và làm 4 Daily Commissions tại Dwarven Mines.',
-    midLateMethod: 'Đào Mithril/Gemstone trong Crystal Hollows hoặc Glacite Tunnels với HOTM 7–10.',
+    midLateMethod: 'Làm Commissions trong Crystal Hollows hoặc Glacite Tunnels (nhanh nhất hiện tại) kết hợp đào Mithril/Gemstone.',
     bestGear: 'Glacite/Sorrow/Divan Armor + Silverfish Pet + Mithril/Titanium Drill.',
+    wisdomSources: 'Legendary Silverfish Pet (+30 Mining Wisdom), Enchant Compact, Mayor Cole (Mining Fiesta).',
+    proTips: [
+      'Làm Commissions ở Glacite Tunnels với Silverfish Pet cho lượng Mining XP/giờ cao nhất.',
+      'Đặt Snow Minion hoặc Ice Minion nếu muốn nhận thêm Mining XP thụ động mỗi lần thu hoạch.',
+    ],
   },
   {
     key: 'farming',
@@ -39,8 +74,13 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 60,
     statReward: '+2–5 Health & +4 Farming Fortune mỗi cấp',
     earlyMethod: 'Farm Wheat ở Hub/Barn lên Farming 5, mở The Garden dọn Plot đầu tiên.',
-    midLateMethod: 'Farm Mushroom (nhiều XP nhất) hoặc Melon/Pumpkin trên Garden + làm Visitors.',
+    midLateMethod: 'Farm Mushroom (cho nhiều Farming XP/giờ nhất) hoặc Melon/Pumpkin trên Garden + làm Visitors.',
     bestGear: 'Rabbit Pet (XP) / Elephant & Mooshroom Cow (Tiền) + Melon/Fermento Armor.',
+    wisdomSources: 'Rabbit Pet (+30 Farming Wisdom), Enchant Cultivating, Visitors & Garden Milestones.',
+    proTips: [
+      'Nếu mục tiêu là lên Farming Lv.50–60 nhanh nhất, hãy farm Mushroom bằng Fungi Cutter + Rabbit Pet trên Garden.',
+      'Hoàn thành Crop Milestones và phục vụ Visitors để nhận thêm cục Farming XP lớn + Copper.',
+    ],
   },
   {
     key: 'foraging',
@@ -48,8 +88,13 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 54,
     statReward: '+1–2 Strength mỗi cấp',
     earlyMethod: 'Chặt Dark Oak hoặc Jungle Wood ở The Park bằng Jungle Axe.',
-    midLateMethod: 'Chặt cây với Treecapitator ở The Park hoặc cày tiếp ở đảo Galatea (Foraging 12+).',
-    bestGear: 'Ocelot Pet / Monkey Pet + Young Dragon Armor + Treecapitator.',
+    midLateMethod: 'Đạt Foraging 12 sang đảo Galatea chặt Fig Log (+15 XP) và Mangrove Log (+20 XP) cùng Hina’s Chapters.',
+    bestGear: 'Ocelot Pet (Wisdom) / Monkey Pet + Canopy/Young Dragon Armor + Treecapitator / Fig Axe.',
+    wisdomSources: 'Ocelot Pet (+30 Foraging Wisdom), Foraging Wisdom Boosters (Bazaar ~20k gắn vào Equipment), Timber stat.',
+    proTips: [
+      'Trên đảo Galatea, chặt Fig & Mangrove cho XP cao gấp 2.5–3 lần gỗ thường ở The Park.',
+      'Mua Foraging Wisdom Boosters trên Bazaar gắn lên toàn bộ Equipment và nâng chỉ số Timber để hạ cả cây chỉ trong 1 nhát.',
+    ],
   },
   {
     key: 'fishing',
@@ -57,8 +102,13 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 50,
     statReward: '+2–5 Health mỗi cấp',
     earlyMethod: 'Câu ở Backwater Bayou hoặc Spider’s Den khi trời mưa; đặt Clay/Fishing Minion.',
-    midLateMethod: 'Câu cá ở Crimson Isle (Lava Fishing từ Fishing 27+) và sự kiện Fishing Festival.',
+    midLateMethod: 'Câu cá ở Crimson Isle (Lava Fishing từ Fishing 27+) và sự kiện Fishing Festival (Mayor Marina).',
     bestGear: 'Squid Pet (XP) / Ammonite / Flying Fish + Rod of the Sea / Magma Rod.',
+    wisdomSources: 'Squid Pet (+30 Fishing Wisdom), Enchant Expertise (tới +20 Wisdom), Mayor Marina, Chumcap Bucket.',
+    proTips: [
+      'Dùng thủ thuật Barn/Hub Fishing hoặc câu Lava Sea Creatures ở Crimson Isle khi đạt Fishing 27+ để lên XP cực nhanh.',
+      'Gắn Enchant Expertise lên cần câu chính sớm nhất có thể để tích lũy cấp độ cần câu.',
+    ],
   },
   {
     key: 'enchanting',
@@ -66,17 +116,27 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 60,
     statReward: '+1–2 Intelligence & +0.5% Ability Damage mỗi cấp',
     earlyMethod: 'Đặt Experimentation Table trên Private Island (chỉ cần 1–2 phút mỗi ngày).',
-    midLateMethod: 'Chơi Experimentation Table hằng ngày, dùng Booster Cookie để mở thêm lượt.',
-    bestGear: 'Guardian Pet (tăng mạnh Enchanting XP) + Booster Cookie.',
+    midLateMethod: 'Chơi đủ 3 lượt Experimentation Table mỗi ngày (dùng Bits/Exp reset lượt), lấy sách T6/T7 bán kiếm lời.',
+    bestGear: 'Epic/Legendary Guardian Pet (tăng mạnh Enchanting Wisdom) + Booster Cookie.',
+    wisdomSources: 'Guardian Pet (+30% Enchanting XP boost), Booster Cookie, God Potion.',
+    proTips: [
+      'Luôn đeo Guardian Pet trước khi bấm vào Experimentation Table — có thể tăng thêm hàng trăm nghìn XP mỗi lượt.',
+      'Chơi Chronomatron & Ultrasequencer trước để lấy thêm lượt lật ở Superpairs, tối đa hóa XP và cơ hội trúng sách T6/T7.',
+    ],
   },
   {
     key: 'alchemy',
     name: 'Alchemy',
     maxLevel: 50,
     statReward: '+1–2 Intelligence mỗi cấp',
-    earlyMethod: 'Không cần cày sớm — đợi khi có tiền hoặc Mayor Derpy.',
-    midLateMethod: 'Pha Speed/Weakness Potion bằng Enchanted Sugar Cane hoặc Enchanted Fermented Spider Eye.',
-    bestGear: 'Gắn 3 con Sheep/Parrot Pet vào để cày cấp Pet bán lại gỡ vốn!',
+    earlyMethod: 'Không cần cày sớm — đợi khi có tiền hoặc Mayor Derpy (+50% XP).',
+    midLateMethod: 'Pha Speed/Weakness Potion bằng Enchanted Sugar Cane hoặc Enchanted Fermented Spider Eye + Glowstone.',
+    bestGear: 'Gắn 3 con Sheep/Parrot Pet vào để cày cấp Pet lên Lv.100 rồi bán lại gỡ vốn!',
+    wisdomSources: 'Mayor Derpy (+50% Skill XP), Spider Slayer Lv.8 (+10% Alchemy Wisdom), Booster Cookie.',
+    proTips: [
+      'Canh lúc Mayor Derpy tại vị và mở Spider 8 để giảm tới 35–40% tổng chi phí lên Alchemy 50.',
+      'Luôn đặt 1 Pet trong slot chính + 2 Pet khác gắn Exp Share khi pha Potion để cày cấp Pet bán lại trên AH.',
+    ],
   },
   {
     key: 'taming',
@@ -84,17 +144,26 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 60,
     statReward: '+1 Pet Luck mỗi cấp',
     earlyMethod: 'Tự động lên khi bạn đeo Pet và cày các Skill khác (đặc biệt Enchanting & Farming).',
-    midLateMethod: 'Đạt Taming 50 rồi nộp các Pet hiếm cho George để mở cấp 51–60.',
+    midLateMethod: 'Đạt Taming 50 rồi nộp các Pet hiếm cho George (Hub Pet Care: 22, 74, -59) để mở giới hạn cấp 51–60.',
     bestGear: 'Luôn bật Exp Share trên Pet phụ để không lãng phí XP.',
+    wisdomSources: 'Taming XP tỷ lệ thuận với XP Pet nhận được — dùng đúng Pet khớp loại Skill đang cày (+50% Pet XP boost).',
+    proTips: [
+      'Chơi Experimentation Table với Guardian Pet và pha Alchemy với Sheep Pet là 2 cách kéo Taming lên Lv.50 nhanh nhất.',
+      'Gắn Item "All Skills Exp Boost" hoặc "+50% [Skill] Exp Boost" từ Zog cho Pet đang cày.',
+    ],
   },
   {
     key: 'carpentry',
     name: 'Carpentry',
     maxLevel: 50,
     statReward: '+1 Health mỗi cấp',
-    earlyMethod: 'Nói chuyện Carpenter ở Hub (-30, 70, -70) nộp 64 Wool để mở khóa Skill.',
-    midLateMethod: 'Craft Enchanted Diamond Block hoặc Enchanted Gemstone từ Bazaar (nhiều khi hòa vốn).',
-    bestGear: 'Personal Compactor tự nén cũng cộng Carpentry XP.',
+    earlyMethod: 'Nói chuyện Carpenter ở Hub (-137, 74, -41) nộp 64 Wool để mở khóa Skill.',
+    midLateMethod: 'Mua nguyên liệu cơ bản trên Bazaar rồi craft thành Enchanted Diamond Block / Enchanted Gemstone / Enchanted Hay Bale.',
+    bestGear: 'Personal Compactor tự nén nguyên liệu cũng cộng Carpentry XP.',
+    wisdomSources: 'Booster Cookie (+25 Wisdom), Mayor Derpy (+50% XP).',
+    proTips: [
+      'Kiểm tra giá trên thị trường (CraftingView): nhiều món craft từ Bazaar lên Enchanted Block bán lại hòa vốn hoặc lời nhẹ, giúp lên Carpentry 50 gần như 0 đồng.',
+    ],
   },
   {
     key: 'runecrafting',
@@ -104,6 +173,10 @@ export const SKILL_GUIDES: SkillGuide[] = [
     earlyMethod: 'Tài khoản Free (Non-Rank) bị giới hạn tối đa ở Runecrafting Level 3.',
     midLateMethod: 'Đánh Runic Mobs & ghép Rune tại Dusk (gần Hub Blacksmith).',
     bestGear: 'Không ảnh hưởng sức mạnh chiến đấu — F2P không cần lo lắng giới hạn Lv 3.',
+    wisdomSources: 'Tiêu diệt Runic Mobs trong Dungeon / Slayer và ghép Rune bậc cao.',
+    proTips: [
+      'Nếu bạn dùng tài khoản Free (Non-Rank), đừng tốn tiền mua Rune đắt tiền vì không thể ghép quá Lv.3.',
+    ],
   },
   {
     key: 'social',
@@ -111,17 +184,26 @@ export const SKILL_GUIDES: SkillGuide[] = [
     maxLevel: 25,
     statReward: 'Mở khóa đồ trang trí Private Island',
     earlyMethod: 'Tham quan đảo người chơi khác hoặc mời bạn bè thăm đảo của bạn.',
-    midLateMethod: 'Treo AFK trên đảo người khác hoặc mở đảo công khai.',
+    midLateMethod: 'Treo AFK trên đảo người chơi khác hoặc mở đảo công khai.',
     bestGear: 'Chỉ mang tính trang trí, không tăng chỉ số chiến đấu.',
+    wisdomSources: 'Có khách tham quan trên đảo hoặc đứng trên đảo người khác (/visit).',
+    proTips: [
+      'Chỉ mang tính trang trí và giải trí, không cần ưu tiên khi đang thiếu chỉ số chiến đấu.',
+    ],
   },
   {
     key: 'hunting',
     name: 'Hunting',
     maxLevel: 50,
     statReward: 'Tăng Tracking & mở khóa Attributes mới',
-    earlyMethod: 'Đạt Foraging 12 vào đảo Galatea, làm nhiệm vụ hướng dẫn săn Shards.',
-    midLateMethod: 'Săn Attributes & Shards tại Moonglade Marsh và Torrhus Canyon.',
-    bestGear: 'Dùng bộ Hunting gear & Shards phù hợp khu vực.',
+    earlyMethod: 'Đạt Foraging 12 vào đảo Galatea, nói chuyện Hina & David để làm nhiệm vụ hướng dẫn săn Shards.',
+    midLateMethod: 'Săn Attributes & Shards tại Moonglade Marsh và Torrhus Canyon kết hợp Fusion Machine.',
+    bestGear: 'Dùng bộ Hunting gear, Hunting Traps & Shards phù hợp từng khu vực.',
+    wisdomSources: 'Hoàn thành Hina’s Chapters (thưởng cục Foraging & Hunting XP + Shards), Booster Cookie.',
+    proTips: [
+      'Ưu tiên hoàn thành chuỗi nhiệm vụ Hina’s Chapters trên Galatea ngay khi mới vào đảo để lấy cả Hunting XP lẫn Heart of the Forest XP.',
+      'Dùng Fusion Machine ghép các Shard dư để mở khóa thêm Attributes tăng sức mạnh tổng thể.',
+    ],
   },
 ];
 
