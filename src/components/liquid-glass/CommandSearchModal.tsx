@@ -1,0 +1,134 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Search, X } from 'lucide-react';
+import { WikiAssetIcon } from '../WikiAssetIcon';
+import type { AssetMap } from '../../lib/assetMap';
+import type { TabId } from './LiquidGlassNavbar';
+import type { WikiDrawerTarget } from './WikiLiveDrawer';
+
+export interface SearchableEntry {
+  id: string;
+  title: string;
+  subtitle: string;
+  group: 'island' | 'roadmap' | 'recipe' | 'event' | 'wiki' | 'item';
+  tab?: TabId;
+  wikiTarget?: WikiDrawerTarget;
+}
+
+interface CommandSearchModalProps {
+  open: boolean;
+  onClose: () => void;
+  entries: SearchableEntry[];
+  assetMap: AssetMap;
+  onNavigateTab: (tab: TabId) => void;
+  onOpenWiki: (target: WikiDrawerTarget) => void;
+}
+
+export function CommandSearchModal({
+  open,
+  onClose,
+  entries,
+  assetMap,
+  onNavigateTab,
+  onOpenWiki,
+}: CommandSearchModalProps) {
+  const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!open) setQuery('');
+  }, [open]);
+
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return entries.slice(0, 14);
+    const matched: SearchableEntry[] = [];
+    for (const item of entries) {
+      if (
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q)
+      ) {
+        matched.push(item);
+        if (matched.length >= 28) break;
+      }
+    }
+    return matched;
+  }, [entries, query]);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: -12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: -12 }}
+            transition={{ duration: 0.16 }}
+            className="liquid-glass-surface relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl shadow-2xl"
+          >
+            <div className="flex items-center gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-4">
+              <Search className="h-5 w-5 text-sky-600 dark:text-sky-300" />
+              <input
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tìm nhanh đảo, NPC, quái, vật phẩm Wiki, công thức, sự kiện..."
+                className="w-full bg-transparent text-sm text-slate-900 placeholder-slate-400 dark:text-white dark:placeholder-zinc-400 outline-none"
+              />
+              <button
+                onClick={onClose}
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[56vh] overflow-y-auto p-2">
+              {results.length === 0 ? (
+                <div className="py-10 text-center text-sm text-slate-500 dark:text-zinc-400">
+                  Không tìm thấy kết quả phù hợp với “{query}”.
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  {results.map((entry) => (
+                    <button
+                      key={entry.id}
+                      onClick={() => {
+                        if (entry.wikiTarget) {
+                          onOpenWiki(entry.wikiTarget);
+                        } else if (entry.tab) {
+                          onNavigateTab(entry.tab);
+                        }
+                        onClose();
+                      }}
+                      className="flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors hover:bg-slate-100 dark:hover:bg-white/10"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <WikiAssetIcon assetMap={assetMap} name={entry.title} size="sm" rounded="lg" />
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium text-slate-900 dark:text-white">
+                            {entry.title}
+                          </div>
+                          <div className="truncate text-xs text-slate-500 dark:text-zinc-400">{entry.subtitle}</div>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
+                        {entry.group}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -1,0 +1,130 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+    /* Light-First Semantic Design Tokens (Apple HIG + Material 3 Light) */
+    --md-bg: #f4f6fa;
+    --md-surface-1: #ffffff;
+    --md-surface-2: #ffffff;
+    --md-surface-3: #f1f5f9;
+    --md-glass-bg: rgba(255, 255, 255, 0.84);
+    --md-outline: #e2e8f0;
+    --md-outline-strong: #cbd5e1;
+    --md-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    --md-shadow-elevated: 0 8px 24px rgba(15, 23, 42, 0.07);
+  }
+
+  .dark {
+    --md-bg: #0b0d12;
+    --md-surface-1: #11141c;
+    --md-surface-2: #161a24;
+    --md-surface-3: #1c212e;
+    --md-glass-bg: rgba(19, 23, 32, 0.82);
+    --md-outline: rgba(255, 255, 255, 0.08);
+    --md-outline-strong: rgba(255, 255, 255, 0.16);
+    --md-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    --md-shadow-elevated: 0 12px 30px rgba(0, 0, 0, 0.48);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--md-bg);
+    overflow-x: hidden;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Flat Solid Backdrop */
+.nebula-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--md-bg);
+}
+
+.nebula-grid {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Apple HIG Functional Layer: Liquid Glass */
+.liquid-glass-surface {
+  background-color: var(--md-glass-bg);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  border: 1px solid var(--md-outline);
+  box-shadow: var(--md-shadow-elevated);
+}
+
+.liquid-glass-btn-lens {
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+}
+
+/* Google Material Design 3 Content Layer: Tonal Surfaces */
+.m3-surface-1 {
+  background-color: var(--md-surface-1);
+  border: 1px solid var(--md-outline);
+  box-shadow: var(--md-shadow);
+}
+
+.m3-surface-2 {
+  background-color: var(--md-surface-2);
+  border: 1px solid var(--md-outline-strong);
+  box-shadow: var(--md-shadow-elevated);
+}
+
+.m3-surface-interactive {
+  background-color: var(--md-surface-1);
+  border: 1px solid var(--md-outline);
+  box-shadow: var(--md-shadow);
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.m3-surface-interactive:hover {
+  border-color: #38bdf8;
+  box-shadow: var(--md-shadow-elevated);
+}
+
+/* Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--md-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(2, 132, 199, 0.5);
+}

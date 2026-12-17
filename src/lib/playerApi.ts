@@ -1,0 +1,210 @@
+export interface PlayerProfileSummary {
+  profileId: string;
+  profileName: string;
+  gameMode: string | null;
+  selected: boolean;
+}
+
+export interface PlayerAccount {
+  uuid: string;
+  name: string;
+  rank: string | null;
+  guildName: string | null;
+  avatarUrl: string;
+  profiles: PlayerProfileSummary[];
+}
+
+export interface PlayerSkillEntry {
+  key: string;
+  label: string;
+  level: number;
+  maxLevel: number;
+  progress: number;
+  xp: number;
+}
+
+export interface PlayerSlayerEntry {
+  key: string;
+  label: string;
+  level: number;
+  maxLevel: number;
+  xp: number;
+}
+
+export interface SyncedPlayerProfile {
+  username: string;
+  uuid: string;
+  avatarUrl: string;
+  profileId: string;
+  profileName: string;
+  gameMode: string | null;
+  skyblockLevel: number;
+  skyblockXp: number;
+  purse: number;
+  bankBalance: number;
+  networthNormal: number;
+  networthLiquid: number;
+  cookieBuffActive: boolean;
+  magicalPower: number;
+  selectedPower: string | null;
+  skillAverage: number;
+  skills: PlayerSkillEntry[];
+  catacombsLevel: number;
+  selectedDungeonClass: string | null;
+  secretsFound: number;
+  slayers: PlayerSlayerEntry[];
+  hotmLevel: number;
+  mithrilPowder: number;
+  gemstonePowder: number;
+  glacitePowder: number;
+  gardenLevel: number;
+  chocolate: number;
+  fairySoulsCollected: number;
+  fairySoulsTotal: number;
+  uniqueMinionsCount: number;
+  apiFlags: {
+    skills: boolean;
+    collections: boolean;
+    inventories: boolean;
+    museum: boolean;
+  };
+  syncedAt: string;
+}
+
+const SKILL_LABELS: Record<string, string> = {
+  combat: 'Combat',
+  mining: 'Mining',
+  farming: 'Farming',
+  foraging: 'Foraging',
+  fishing: 'Fishing',
+  enchanting: 'Enchanting',
+  alchemy: 'Alchemy',
+  taming: 'Taming',
+  carpentry: 'Carpentry',
+  runecrafting: 'Runecrafting',
+  social: 'Social',
+  hunting: 'Hunting',
+};
+
+const SLAYER_LABELS: Record<string, string> = {
+  zombie: 'Revenant Horror',
+  spider: 'Tarantula Broodfather',
+  wolf: 'Sven Packmaster',
+  enderman: 'Voidgloom Seraph',
+  blaze: 'Inferno Demonlord',
+  vampire: 'Riftstalker Bloodfiend',
+};
+
+export async function fetchPlayerAccount(username: string): Promise<PlayerAccount> {
+  const clean = username.trim();
+  if (!clean) throw new Error('Vui lòng nhập Minecraft Username (IGN)');
+
+  const res = await fetch(`/api/elite/account/${encodeURIComponent(clean)}`);
+  if (!res.ok) {
+    if (res.status === 404) throw new Error(`Không tìm thấy người chơi "${clean}"`);
+    throw new Error(`Elite API trả lỗi HTTP ${res.status}`);
+  }
+  const data = await res.json();
+  if (!data?.id) throw new Error(`Không tìm thấy dữ liệu tài khoản cho "${clean}"`);
+
+  return {
+    uuid: data.id,
+    name: data.name || clean,
+    rank: data.playerData?.rank || data.playerData?.packageRank || null,
+    guildName: data.playerData?.guildMember?.guild?.name || null,
+    avatarUrl: `https://mc-heads.net/avatar/${encodeURIComponent(data.name || clean)}/64`,
+    profiles: (data.profiles || []).map((p: any) => ({
+      profileId: p.profileId,
+      profileName: p.profileName,
+      gameMode: p.gameMode || null,
+      selected: Boolean(p.selected),
+    })),
+  };
+}
+
+export async function fetchPlayerProfile(
+  account: PlayerAccount,
+  profileId?: string
+): Promise<SyncedPlayerProfile> {
+  const targetProfile = profileId || 'selected';
+  const res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(targetProfile)}`);
+  if (!res.ok) {
+    throw new Error(`Không tải được SkyBlock Profile (HTTP ${res.status})`);
+  }
+  const d = await res.json();
+
+  const rawLevels = d.memberData?.skills?.levels || d.skills?.levels || {};
+  const skills: PlayerSkillEntry[] = Object.keys(SKILL_LABELS).map((key) => {
+    const s = rawLevels[key] || {};
+    return {
+      key,
+      label: SKILL_LABELS[key],
+      level: Number(s.level || 0),
+      maxLevel: Number(s.maxLevel || 50),
+      progress: Number(s.progress || 0),
+      xp: Number(s.xp || 0),
+    };
+  });
+
+  const rawSlayers = d.memberData?.stats?.slayer?.bosses || {};
+  const slayers: PlayerSlayerEntry[] = Object.keys(SLAYER_LABELS).map((key) => {
+    const sl = rawSlayers[key] || {};
+    return {
+      key,
+      label: SLAYER_LABELS[key],
+      level: Number(sl.level || 0),
+      maxLevel: Number(sl.maxLevel || 9),
+      xp: Number(sl.xp || 0),
+    };
+  });
+
+  const skyblockXp = Number(d.skyblockXp || 0);
+  const skyblockLevel =
+    Number(d.memberData?.miscStats?.skyblockLevel || 0) || Math.floor(skyblockXp / 100);
+
+  const mining = d.memberData?.mining || {};
+  const powder = mining.powder || {};
+  const dungeons = d.memberData?.stats?.dungeons || {};
+  const fairySouls = d.memberData?.playerStats?.fairySouls || {};
+  const accBag = d.unparsed?.accessoryBagSettings || {};
+
+  return {
+    username: account.name,
+    uuid: account.uuid,
+    avatarUrl: account.avatarUrl,
+    profileId: d.profileId,
+    profileName: d.profileName || 'Unknown',
+    gameMode: d.gameMode || null,
+    skyblockLevel,
+    skyblockXp,
+    purse: Number(d.purse || 0),
+    bankBalance: Number(d.bankBalance || 0),
+    networthNormal: Number(d.networth?.normal || 0),
+    networthLiquid: Number(d.networth?.liquid || 0),
+    cookieBuffActive: Boolean(d.cookieBuffActive),
+    magicalPower: Number(accBag.highest_magical_power || 0),
+    selectedPower: accBag.selected_power || null,
+    skillAverage: Number(d.memberData?.skills?.average || 0),
+    skills,
+    catacombsLevel: Number(dungeons.catacombsLevel || 0),
+    selectedDungeonClass: dungeons.selectedClass || null,
+    secretsFound: Number(dungeons.secretsFound || d.unparsed?.dungeons?.secrets || 0),
+    slayers,
+    hotmLevel: Number(mining.hotmLevel || 1),
+    mithrilPowder: Number(powder.mithril?.total || 0),
+    gemstonePowder: Number(powder.gemstone?.total || 0),
+    glacitePowder: Number(powder.glacite?.total || 0),
+    gardenLevel: Number(d.garden?.gardenLevel || 0),
+    chocolate: Number(d.memberData?.chocolateFactory?.totalChocolate || 0),
+    fairySoulsCollected: Number(fairySouls.collected || 0),
+    fairySoulsTotal: Number(fairySouls.total || 242),
+    uniqueMinionsCount: Object.keys(d.craftedMinions || {}).length,
+    apiFlags: {
+      skills: Boolean(d.api?.skills),
+      collections: Boolean(d.api?.collections),
+      inventories: Boolean(d.api?.inventories),
+      museum: Boolean(d.api?.museum),
+    },
+    syncedAt: new Date().toISOString(),
+  };
+}

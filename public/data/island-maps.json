@@ -1,0 +1,110 @@
+{
+  "public-islands": {
+    "url": "/assets/maps/public-islands.png",
+    "fileTitle": "File:Public Islands (0.14) (Top View).png",
+    "width": 1400,
+    "height": 1535
+  },
+  "hub": {
+    "url": "/assets/maps/hub.png",
+    "fileTitle": "File:Hub Island (0.28) (Top View).png",
+    "width": 1400,
+    "height": 1170
+  },
+  "private-island": {
+    "url": "/assets/maps/private-island.png",
+    "fileTitle": "File:\"Your\" Island (0.24.1) (Top View).png",
+    "width": 624,
+    "height": 1216
+  },
+  "barn": {
+    "url": "/assets/maps/barn.png",
+    "fileTitle": "File:The Barn (0.26.1) (Top View).png",
+    "width": 1400,
+    "height": 1347
+  },
+  "mushroom-desert": {
+    "url": "/assets/maps/mushroom-desert.png",
+    "fileTitle": "File:Mushroom Desert (0.26.1) (Top View).png",
+    "width": 1400,
+    "height": 1391
+  },
+  "park": {
+    "url": "/assets/maps/park.png",
+    "fileTitle": "File:The Park (0.24.1) (Top View).png",
+    "width": 1400,
+    "height": 1278
+  },
+  "galatea": {
+    "url": "/assets/maps/galatea.png",
+    "fileTitle": "File:Galatea (0.23) (Top View).png",
+    "width": 816,
+    "height": 696
+  },
+  "gold-mine": {
+    "url": "/assets/maps/gold-mine.png",
+    "fileTitle": "File:Gold Mine (0.1) (Top View).png",
+    "width": 1400,
+    "height": 1389
+  },
+  "deep-caverns": {
+    "url": "/assets/maps/deep-caverns.png",
+    "fileTitle": "File:Deep Caverns (0.1) (Top View).png",
+    "width": 1400,
+    "height": 1356
+  },
+  "dwarven-mines": {
+    "url": "/assets/maps/dwarven-mines.png",
+    "fileTitle": "File:Dwarven Mines Village (top view).png",
+    "width": 1400,
+    "height": 711
+  },
+  "crystal-hollows": {
+    "url": "/assets/maps/crystal-hollows.png",
+    "fileTitle": "File:Crystal Nucleus (0.24.1) (Top View Higher).png",
+    "width": 1400,
+    "height": 1400
+  },
+  "spiders-den": {
+    "url": "/assets/maps/spiders-den.png",
+    "fileTitle": "File:Spider's Den (0.24.2) (Top View).png",
+    "width": 1400,
+    "height": 1128
+  },
+  "end": {
+    "url": "/assets/maps/end.png",
+    "fileTitle": "File:The End (0.24.2) (Top View).png",
+    "width": 1400,
+    "height": 1171
+  },
+  "crimson-isle": {
+    "url": "/assets/maps/crimson-isle.png",
+    "fileTitle": "File:Crimson Isle (0.25) (Top View).png",
+    "width": 1400,
+    "height": 1207
+  },
+  "dungeon-hub": {
+    "url": "/assets/maps/dungeon-hub.png",
+    "fileTitle": "File:Dungeon Hub (0.23.6) (Top View).png",
+    "width": 1400,
+    "height": 2910
+  },
+  "backwater-bayou": {
+    "url": "/assets/maps/backwater-bayou.png",
+    "fileTitle": "File:Backwater Bayou (0.25) (Top View).png",
+    "width": 1400,
+    "height": 1330
+  },
+  "rift": {
+    "url": "/assets/maps/rift.png",
+    "fileTitle": "File:Rift Dimension (0.19) (Top View).png",
+    "width": 1400,
+    "height": 1511
+  },
+  "jerrys-workshop": {
+    "url": "/assets/maps/jerrys-workshop.png",
+    "fileTitle": "File:Winter Island (0.17) (Top View).png",
+    "width": 1400,
+    "height": 1296
+  }
+}

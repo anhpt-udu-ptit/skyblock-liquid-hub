@@ -1,0 +1,277 @@
+import { useMemo, useState } from 'react';
+import { Gavel, HelpCircle, Loader2, RefreshCw, Search, TrendingUp } from 'lucide-react';
+import {
+  fetchLiveBinAuctions,
+  formatCoins,
+  type AuctionItem,
+  type BazaarProduct,
+} from '../lib/hypixelApi';
+import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
+import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
+import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import type { AssetMap } from '../lib/assetMap';
+import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
+
+interface MarketViewProps {
+  bazaar: Record<string, BazaarProduct>;
+  assetMap: AssetMap;
+  onRefreshBazaar: () => Promise<void>;
+  onOpenWiki: (target: WikiDrawerTarget) => void;
+}
+
+const F2P_WATCHLIST = [
+  'BOOSTER_COOKIE',
+  'RECOMBOBULATOR_3000',
+  'SUMMONING_EYE',
+  'SUPER_COMPACTOR_3000',
+  'PERSONAL_COMPACTOR_4000',
+  'ENCHANTED_LAVA_BUCKET',
+  'REFINED_MITHRIL',
+  'REFINED_TITANIUM',
+  'STOCK_OF_STONKS',
+  'CATALYST',
+];
+
+export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: MarketViewProps) {
+  const [tab, setTab] = useState<'bazaar' | 'ah'>('bazaar');
+  const [query, setQuery] = useState('');
+  const [onlyWatchlist, setOnlyWatchlist] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [ahItems, setAhItems] = useState<AuctionItem[]>([]);
+  const [ahTotal, setAhTotal] = useState(0);
+  const [ahLoading, setAhLoading] = useState(false);
+  const [ahError, setAhError] = useState<string | null>(null);
+
+  const bzList = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return Object.values(bazaar)
+      .filter((p) => {
+        if (onlyWatchlist && !F2P_WATCHLIST.includes(p.id)) return false;
+        if (!q) return true;
+        return p.id.toLowerCase().includes(q);
+      })
+      .sort((a, b) => b.buyVolume - a.buyVolume)
+      .slice(0, 60);
+  }, [bazaar, query, onlyWatchlist]);
+
+  const filteredAh = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return ahItems
+      .filter((a) => !q || a.itemName.toLowerCase().includes(q))
+      .sort((a, b) => a.startingBid - b.startingBid)
+      .slice(0, 60);
+  }, [ahItems, query]);
+
+  const handleRefreshBz = async () => {
+    setRefreshing(true);
+    try {
+      await onRefreshBazaar();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleScanAh = async () => {
+    setAhLoading(true);
+    setAhError(null);
+    try {
+      const res = await fetchLiveBinAuctions(5);
+      setAhItems(res.items);
+      setAhTotal(res.totalAuctions);
+    } catch (err: any) {
+      setAhError(err.message || 'Không tải được dữ liệu Auction House');
+    } finally {
+      setAhLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <LiquidGlassCard variant="elevated" className="p-5">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+              Thị Trường Hypixel Live (Bazaar & Auction House)
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-zinc-300">
+              Dữ liệu kéo trực tiếp từ Hypixel Public API v2 theo thời gian thực.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <LiquidGlassButton
+              size="sm"
+              variant={tab === 'bazaar' ? 'primary' : 'secondary'}
+              active={tab === 'bazaar'}
+              onClick={() => setTab('bazaar')}
+            >
+              <TrendingUp className="h-3.5 w-3.5" />
+              <span>Bazaar Live</span>
+            </LiquidGlassButton>
+            <LiquidGlassButton
+              size="sm"
+              variant={tab === 'ah' ? 'primary' : 'secondary'}
+              active={tab === 'ah'}
+              onClick={() => {
+                setTab('ah');
+                if (ahItems.length === 0) handleScanAh();
+              }}
+            >
+              <Gavel className="h-3.5 w-3.5" />
+              <span>Auction House (BIN)</span>
+            </LiquidGlassButton>
+          </div>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={
+                tab === 'bazaar'
+                  ? 'Tìm Product ID trên Bazaar (vd: BOOSTER_COOKIE, ENCHANTED_MITHRIL)...'
+                  : 'Tìm tên vật phẩm BIN trên Auction House...'
+              }
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-slate-400"
+            />
+          </div>
+
+          {tab === 'bazaar' ? (
+            <div className="flex gap-2">
+              <LiquidGlassButton
+                size="sm"
+                variant={onlyWatchlist ? 'accent' : 'secondary'}
+                active={onlyWatchlist}
+                onClick={() => setOnlyWatchlist((v) => !v)}
+              >
+                <span>Đồ F2P hay dùng</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton size="sm" variant="secondary" onClick={handleRefreshBz}>
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>Làm mới</span>
+              </LiquidGlassButton>
+            </div>
+          ) : (
+            <LiquidGlassButton size="sm" variant="primary" onClick={handleScanAh}>
+              {ahLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="h-3.5 w-3.5" />
+              )}
+              <span>Quét 5 trang BIN mới nhất</span>
+            </LiquidGlassButton>
+          )}
+        </div>
+      </LiquidGlassCard>
+
+      {tab === 'bazaar' && (
+        <div className="space-y-4">
+          <LiquidGlassCard className="p-4">
+            <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              <HelpCircle className="h-4 w-4" /> Giải thích các cột giá Bazaar (Dễ hiểu)
+            </div>
+            <div className="grid grid-cols-1 gap-2 text-xs text-slate-600 dark:text-zinc-300 sm:grid-cols-2">
+              <div><strong className="text-emerald-700 dark:text-emerald-300">• Mua Ngay (Insta-Buy):</strong> Giá bạn trả để mua liền lập tức (không cần chờ).</div>
+              <div><strong className="text-sky-700 dark:text-cyan-300">• Bán Ngay (Insta-Sell):</strong> Số tiền bạn nhận liền nếu bán xả hàng ngay lập tức.</div>
+              <div><strong className="text-amber-700 dark:text-amber-300">• Chênh lệch (Margin):</strong> Khoảng cách giữa giá Mua Ngay và Bán Ngay. Margin càng lớn thì lật kèo (Flip) càng lời.</div>
+              <div><strong className="text-slate-900 dark:text-white">• Volume Mua:</strong> Tổng số lượng món hàng đang được người chơi đặt mua. Volume cao nghĩa là món đó cực kỳ dễ bán!</div>
+            </div>
+          </LiquidGlassCard>
+
+          <LiquidGlassCard className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
+                <tr>
+                  <th className="px-4 py-3">Sản phẩm</th>
+                  <th className="px-4 py-3 text-right">Mua Ngay (Insta-Buy)</th>
+                  <th className="px-4 py-3 text-right">Bán Ngay (Insta-Sell)</th>
+                  <th className="px-4 py-3 text-right">Chênh lệch (Margin)</th>
+                  <th className="px-4 py-3 text-right">Volume Mua</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                {bzList.map((p) => (
+                  <tr
+                    key={p.id}
+                    onClick={() =>
+                      onOpenWiki({
+                        title: p.id.replace(/_/g, ' '),
+                        itemId: p.id,
+                      })
+                    }
+                    className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+                  >
+                    <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                      <div className="flex items-center gap-2.5">
+                        <WikiAssetIcon
+                          assetMap={assetMap}
+                          name={p.id.replace(/_/g, ' ')}
+                          size="xs"
+                          rounded="md"
+                        />
+                        <span>{p.id}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
+                      {formatCoins(p.buyPrice)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-cyan-300">
+                      {formatCoins(p.sellPrice)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
+                      {formatCoins(p.margin)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">
+                      {formatCoins(p.buyVolume)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          </LiquidGlassCard>
+        </div>
+      )}
+
+      {tab === 'ah' && (
+        <div className="space-y-3">
+          {ahTotal > 0 && (
+            <p className="text-xs text-slate-400">
+              Đang hiển thị {filteredAh.length} phiên BIN từ 5 trang đầu (Tổng thị trường:{' '}
+              {ahTotal.toLocaleString()} auctions).
+            </p>
+          )}
+          {ahError && <p className="text-sm text-rose-300">{ahError}</p>}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredAh.map((a) => (
+              <LiquidGlassCard
+                key={a.uuid}
+                variant="interactive"
+                onClick={() => onOpenWiki({ title: a.itemName, tier: a.tier })}
+                className="cursor-pointer p-4"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <WikiAssetIcon assetMap={assetMap} name={a.itemName} size="sm" rounded="lg" />
+                    <h3 className="truncate font-semibold text-slate-900 dark:text-white">{a.itemName}</h3>
+                  </div>
+                  <LiquidGlassBadge label={a.tier} tone={(a.tier as any) || 'COMMON'} />
+                </div>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="text-xs uppercase text-slate-500 dark:text-slate-400">{a.category}</span>
+                  <span className="font-mono text-sm font-bold text-amber-700 dark:text-amber-300">
+                    {formatCoins(a.startingBid)} coins
+                  </span>
+                </div>
+              </LiquidGlassCard>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LiquidGlassFilter } from './components/liquid-glass/LiquidGlassFilter';
+import { LiquidGlassNavbar, type TabId } from './components/liquid-glass/LiquidGlassNavbar';
+import {
+  CommandSearchModal,
+  type SearchableEntry,
+} from './components/liquid-glass/CommandSearchModal';
+import {
+  WikiLiveDrawer,
+  type WikiDrawerTarget,
+} from './components/liquid-glass/WikiLiveDrawer';
+import type { AssetMap } from './lib/assetMap';
+import type { PlayerAccount, SyncedPlayerProfile } from './lib/playerApi';
+import {
+  fetchBazaar,
+  fetchElection,
+  type BazaarProduct,
+  type ElectionData,
+} from './lib/hypixelApi';
+import { ISLANDS } from './data/islands';
+import { ROADMAP_STEPS } from './data/roadmap';
+import { CRAFTING_RECIPES } from './data/recipes';
+import { DashboardView } from './features/DashboardView';
+import { PlayerProfileView } from './features/PlayerProfileView';
+import { WorldMapView, type IslandMapMeta } from './features/WorldMapView';
+import { RoadmapView } from './features/RoadmapView';
+import {
+  EncyclopediaView,
+  type HypixelItemEntry,
+  type WikiIndexEntry,
+} from './features/EncyclopediaView';
+import { MarketView } from './features/MarketView';
+import { CraftingView } from './features/CraftingView';
+import { CalculatorsView } from './features/CalculatorsView';
+import { EventsAndGuidesView } from './features/EventsAndGuidesView';
+
+const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
+const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
+const PLAYER_STORAGE_KEY = 'skyblock_liquid_hub_player_v1';
+const SCALE_STORAGE_KEY = 'skyblock_liquid_hub_scale_v1';
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [wikiTarget, setWikiTarget] = useState<WikiDrawerTarget | null>(null);
+
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {
+      // ignore
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') root.classList.add('dark');
+    else root.classList.remove('dark');
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }, [theme]);
+
+  const [uiScale, setUiScale] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem(SCALE_STORAGE_KEY));
+      if (saved >= 85 && saved <= 130) return saved;
+    } catch {
+      // ignore
+    }
+    return 100;
+  });
+
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${uiScale}%`;
+    try {
+      localStorage.setItem(SCALE_STORAGE_KEY, String(uiScale));
+    } catch {
+      // ignore
+    }
+  }, [uiScale]);
+
+  const [bazaar, setBazaar] = useState<Record<string, BazaarProduct>>({});
+  const [election, setElection] = useState<ElectionData | null>(null);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+
+  const [wikiIndex, setWikiIndex] = useState<WikiIndexEntry[]>([]);
+  const [hypixelItems, setHypixelItems] = useState<HypixelItemEntry[]>([]);
+  const [assetMap, setAssetMap] = useState<AssetMap>({});
+  const [islandMaps, setIslandMaps] = useState<Record<string, IslandMapMeta>>({});
+
+  const [syncedAccount, setSyncedAccount] = useState<PlayerAccount | null>(() => {
+    try {
+      const raw = localStorage.getItem(PLAYER_STORAGE_KEY);
+      if (raw) return JSON.parse(raw).account || null;
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+
+  const [syncedProfile, setSyncedProfile] = useState<SyncedPlayerProfile | null>(() => {
+    try {
+      const raw = localStorage.getItem(PLAYER_STORAGE_KEY);
+      if (raw) return JSON.parse(raw).profile || null;
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+
+  const handlePlayerSynced = (account: PlayerAccount, profile: SyncedPlayerProfile) => {
+    setSyncedAccount(account);
+    setSyncedProfile(profile);
+    try {
+      localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ account, profile }));
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDisconnectPlayer = () => {
+    setSyncedAccount(null);
+    setSyncedProfile(null);
+    try {
+      localStorage.removeItem(PLAYER_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const [completedIds, setCompletedIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(ROADMAP_STORAGE_KEY);
+      if (raw) return new Set(JSON.parse(raw));
+    } catch {
+      // ignore storage errors
+    }
+    return new Set();
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(ROADMAP_STORAGE_KEY, JSON.stringify(Array.from(completedIds)));
+    } catch {
+      // ignore storage errors
+    }
+  }, [completedIds]);
+
+  const loadMarketAndElection = useCallback(async (force = false) => {
+    try {
+      const [bz, el] = await Promise.all([fetchBazaar(force), fetchElection(force)]);
+      setBazaar(bz);
+      setElection(el);
+      setApiOnline(true);
+    } catch {
+      setApiOnline(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMarketAndElection();
+    Promise.all([
+      fetch('/data/wiki-index.json').then((r) => (r.ok ? r.json() : [])),
+      fetch('/data/hypixel-items.json').then((r) => (r.ok ? r.json() : [])),
+      fetch('/data/wiki-assets.json').then((r) => (r.ok ? r.json() : {})),
+      fetch('/data/island-maps.json').then((r) => (r.ok ? r.json() : {})),
+    ])
+      .then(([w, items, assets, maps]) => {
+        setWikiIndex(Array.isArray(w) ? w : []);
+        setHypixelItems(Array.isArray(items) ? items : []);
+        setAssetMap(assets && typeof assets === 'object' ? (assets as AssetMap) : {});
+        setIslandMaps(maps && typeof maps === 'object' ? (maps as Record<string, IslandMapMeta>) : {});
+      })
+      .catch(() => {
+        // fallback empty if not synced
+      });
+  }, [loadMarketAndElection]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const searchEntries = useMemo<SearchableEntry[]>(() => {
+    const list: SearchableEntry[] = [];
+    for (const isl of ISLANDS) {
+      list.push({
+        id: `isl-${isl.id}`,
+        title: isl.name,
+        subtitle: `${isl.skillFocus} • ${isl.f2pAccess}`,
+        group: 'island',
+        tab: 'map',
+      });
+      for (const npc of isl.npcs) {
+        list.push({
+          id: `npc-${isl.id}-${npc.name}`,
+          title: npc.name,
+          subtitle: `NPC tại ${isl.name} (${npc.coords}) — ${npc.role}`,
+          group: 'wiki',
+          wikiTarget: { title: npc.wikiTitle, category: 'NPC' },
+        });
+      }
+    }
+    for (const r of CRAFTING_RECIPES) {
+      list.push({
+        id: `rec-${r.id}`,
+        title: r.name,
+        subtitle: `${r.station} • ${r.collectionReq}`,
+        group: 'recipe',
+        tab: 'crafting',
+      });
+    }
+    for (const st of ROADMAP_STEPS) {
+      list.push({
+        id: `rm-${st.id}`,
+        title: st.title,
+        subtitle: st.stage,
+        group: 'roadmap',
+        tab: 'roadmap',
+      });
+    }
+    for (const item of hypixelItems) {
+      list.push({
+        id: `item-${item.id}`,
+        title: item.name,
+        subtitle: `${item.tier} • ${item.id}`,
+        group: 'item',
+        wikiTarget: {
+          title: item.name,
+          itemId: item.id,
+          tier: item.tier,
+          category: item.category,
+          npcSellPrice: item.npc_sell_price,
+        },
+      });
+    }
+    for (const w of wikiIndex) {
+      list.push({
+        id: `wiki-${w.id}-${w.title}`,
+        title: w.title,
+        subtitle: w.categories.join(', '),
+        group: 'wiki',
+        wikiTarget: { title: w.title, category: w.categories[0] },
+      });
+    }
+    return list;
+  }, [hypixelItems, wikiIndex]);
+
+  const toggleRoadmapStep = (id: string) => {
+    setCompletedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  return (
+    <div className="relative min-h-screen pb-24 xl:pb-12">
+      <LiquidGlassFilter />
+      <div className="nebula-bg" />
+      <div className="nebula-grid" />
+
+      <LiquidGlassNavbar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenSearch={() => setSearchOpen(true)}
+        apiOnline={apiOnline}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        uiScale={uiScale}
+        onChangeUiScale={setUiScale}
+        syncedProfile={syncedProfile}
+      />
+
+      <main className="mx-auto mt-5 w-full max-w-[1920px] px-3 sm:px-5 lg:px-6">
+        {activeTab === 'dashboard' && (
+          <DashboardView
+            bazaar={bazaar}
+            election={election}
+            completedIds={completedIds}
+            wikiCount={wikiIndex.length}
+            itemsCount={hypixelItems.length}
+            assetMap={assetMap}
+            syncedProfile={syncedProfile}
+            onNavigateTab={setActiveTab}
+            onOpenWiki={setWikiTarget}
+          />
+        )}
+        {activeTab === 'profile' && (
+          <PlayerProfileView
+            account={syncedAccount}
+            profile={syncedProfile}
+            onSynced={handlePlayerSynced}
+            onDisconnect={handleDisconnectPlayer}
+          />
+        )}
+        {activeTab === 'map' && (
+          <WorldMapView
+            assetMap={assetMap}
+            islandMaps={islandMaps}
+            onOpenWiki={setWikiTarget}
+          />
+        )}
+        {activeTab === 'roadmap' && (
+          <RoadmapView
+            completedIds={completedIds}
+            assetMap={assetMap}
+            syncedProfile={syncedProfile}
+            onToggleStep={toggleRoadmapStep}
+            onResetProgress={() => setCompletedIds(new Set())}
+            onImportProgress={(ids) => setCompletedIds(new Set(ids))}
+            onNavigateTab={setActiveTab}
+            onOpenWiki={setWikiTarget}
+          />
+        )}
+        {activeTab === 'encyclopedia' && (
+          <EncyclopediaView
+            wikiIndex={wikiIndex}
+            hypixelItems={hypixelItems}
+            bazaar={bazaar}
+            assetMap={assetMap}
+            onOpenWiki={setWikiTarget}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+        {activeTab === 'market' && (
+          <MarketView
+            bazaar={bazaar}
+            assetMap={assetMap}
+            onRefreshBazaar={() => loadMarketAndElection(true)}
+            onOpenWiki={setWikiTarget}
+          />
+        )}
+        {activeTab === 'crafting' && (
+          <CraftingView bazaar={bazaar} assetMap={assetMap} onOpenWiki={setWikiTarget} />
+        )}
+        {activeTab === 'calculators' && (
+          <CalculatorsView
+            bazaar={bazaar}
+            assetMap={assetMap}
+            syncedProfile={syncedProfile}
+            onOpenWiki={setWikiTarget}
+          />
+        )}
+        {activeTab === 'events' && (
+          <EventsAndGuidesView assetMap={assetMap} onOpenWiki={setWikiTarget} />
+        )}
+      </main>
+
+      <CommandSearchModal
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        entries={searchEntries}
+        assetMap={assetMap}
+        onNavigateTab={setActiveTab}
+        onOpenWiki={setWikiTarget}
+      />
+
+      <WikiLiveDrawer
+        target={wikiTarget}
+        bazaar={bazaar}
+        onClose={() => setWikiTarget(null)}
+      />
+    </div>
+  );
+}
+
+export default App;

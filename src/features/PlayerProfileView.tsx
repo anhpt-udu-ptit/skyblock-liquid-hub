@@ -1,0 +1,359 @@
+import { useState } from 'react';
+import {
+  AlertTriangle,
+  Award,
+  Coins,
+  Cookie,
+  ExternalLink,
+  Loader2,
+  Pickaxe,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Swords,
+  Trash2,
+} from 'lucide-react';
+import {
+  fetchPlayerAccount,
+  fetchPlayerProfile,
+  type PlayerAccount,
+  type SyncedPlayerProfile,
+} from '../lib/playerApi';
+import { formatCoins } from '../lib/hypixelApi';
+import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
+import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
+import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+
+interface PlayerProfileViewProps {
+  account: PlayerAccount | null;
+  profile: SyncedPlayerProfile | null;
+  onSynced: (account: PlayerAccount, profile: SyncedPlayerProfile) => void;
+  onDisconnect: () => void;
+}
+
+export function PlayerProfileView({
+  account,
+  profile,
+  onSynced,
+  onDisconnect,
+}: PlayerProfileViewProps) {
+  const [ignInput, setIgnInput] = useState(account?.name || '');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSync = async (targetIgn?: string, profileId?: string) => {
+    const nameToFetch = (targetIgn ?? ignInput).trim();
+    if (!nameToFetch) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const acc = account && account.name.toLowerCase() === nameToFetch.toLowerCase()
+        ? account
+        : await fetchPlayerAccount(nameToFetch);
+      const prof = await fetchPlayerProfile(acc, profileId);
+      onSynced(acc, prof);
+    } catch (err: any) {
+      setError(err.message || 'Không thể đồng bộ tài khoản');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Search & Sync Bar */}
+      <LiquidGlassCard variant="elevated" className="p-6">
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div>
+            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+              Đồng Bộ Tài Khoản Hypixel SkyBlock Thật
+            </h1>
+            <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
+              Nhập Minecraft Username (IGN) của bạn để đồng bộ SkyBlock Level, Purse/Bank, 12 Skills, HOTM, Slayers, Magical Power sang Roadmap & Công cụ tính toán.
+            </p>
+          </div>
+          <a
+            href="https://eliteskyblock.com/"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+          >
+            <span>Dữ liệu bởi EliteSkyblock.com</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSync();
+          }}
+          className="mt-4 flex flex-col gap-3 sm:flex-row"
+        >
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              value={ignInput}
+              onChange={(e) => setIgnInput(e.target.value)}
+              placeholder="Nhập Minecraft Username (vd: Technoblade, Refraction, tên in-game của bạn...)"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
+            />
+          </div>
+          <LiquidGlassButton type="submit" variant="primary" disabled={loading}>
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            <span>{loading ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}</span>
+          </LiquidGlassButton>
+          {profile && (
+            <LiquidGlassButton
+              type="button"
+              variant="secondary"
+              onClick={onDisconnect}
+              title="Xóa dữ liệu đã lưu"
+            >
+              <Trash2 className="h-4 w-4 text-rose-500" />
+              <span>Ngắt kết nối</span>
+            </LiquidGlassButton>
+          )}
+        </form>
+
+        {error && (
+          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-300">
+            {error}
+          </div>
+        )}
+
+        {/* Profile Selector Pills */}
+        {account && account.profiles.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
+              Chọn Profile:
+            </span>
+            {account.profiles.map((p) => {
+              const isCurrent = profile?.profileId === p.profileId;
+              return (
+                <LiquidGlassButton
+                  key={p.profileId}
+                  size="sm"
+                  variant={isCurrent ? 'primary' : 'secondary'}
+                  onClick={() => handleSync(account.name, p.profileId)}
+                  disabled={loading}
+                >
+                  <span>{p.profileName}</span>
+                  {p.gameMode && (
+                    <span className="opacity-75 text-[10px] uppercase">({p.gameMode})</span>
+                  )}
+                </LiquidGlassButton>
+              );
+            })}
+          </div>
+        )}
+      </LiquidGlassCard>
+
+      {profile && (
+        <>
+          {/* API Privacy Warning if disabled */}
+          {(!profile.apiFlags.skills || !profile.apiFlags.collections) && (
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300" />
+              <div>
+                <strong>Một số API đang bị tắt trong game:</strong> Để xem đầy đủ Skills, Collections và Inventory, hãy vào Hypixel SkyBlock → mở <em>SkyBlock Menu → Settings → API Settings</em> và bật toàn bộ lên.
+              </div>
+            </div>
+          )}
+
+          {/* Player Overview Banner */}
+          <LiquidGlassCard className="p-6">
+            <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+              <div className="flex items-center gap-4">
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.username}
+                  className="h-16 w-16 rounded-2xl border border-slate-200 bg-slate-100 pixelated dark:border-white/15 dark:bg-black/40"
+                />
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                      {profile.username}
+                    </h2>
+                    <LiquidGlassBadge label={`SkyBlock Lv.${profile.skyblockLevel}`} tone="DIVINE" />
+                    <LiquidGlassBadge label={profile.profileName} tone="INFO" />
+                    {profile.cookieBuffActive && (
+                      <LiquidGlassBadge label="Cookie Active" tone="F2P" />
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+                    {account?.guildName ? `Guild: ${account.guildName} • ` : ''}
+                    Cập nhật lúc: {new Date(profile.syncedAt).toLocaleTimeString('vi-VN')}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                    <Coins className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" /> Purse + Bank
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                    {formatCoins(profile.purse + profile.bankBalance)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="text-[11px] text-slate-500 dark:text-zinc-400">Networth</div>
+                  <div className="mt-1 font-mono text-base font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                    {formatCoins(profile.networthNormal)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                    <Sparkles className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" /> Magical Power
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                    {profile.magicalPower} MP
+                  </div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                    <Cookie className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" /> Skill Avg
+                  </div>
+                  <div className="mt-1 font-mono text-base font-bold tabular-nums text-slate-900 dark:text-white">
+                    {profile.skillAverage.toFixed(1)}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </LiquidGlassCard>
+
+          {/* 12 Skills Grid */}
+          <LiquidGlassCard className="p-6">
+            <h3 className="mb-4 flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+              <Award className="h-5 w-5 text-sky-600 dark:text-sky-400" /> 12 Kỹ Năng (Skills)
+            </h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {profile.skills.map((s) => {
+                const pct = Math.min(100, Math.round((s.level / s.maxLevel) * 100));
+                return (
+                  <div
+                    key={s.key}
+                    className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]"
+                  >
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-semibold text-slate-800 dark:text-zinc-100">
+                        {s.label}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-sky-700 dark:text-sky-300">
+                        Lv.{s.level}/{s.maxLevel}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-sky-600 dark:bg-sky-400"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </LiquidGlassCard>
+
+          {/* Dungeons, Slayers, Mining & Misc */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <LiquidGlassCard className="p-5">
+              <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
+                <Swords className="h-4 w-4 text-rose-600 dark:text-rose-400" /> Slayers & Catacombs
+              </h3>
+              <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="flex justify-between text-xs">
+                  <span className="text-slate-600 dark:text-zinc-400">Catacombs Level</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                    Lv.{profile.catacombsLevel} ({profile.selectedDungeonClass || 'None'})
+                  </span>
+                </div>
+                <div className="mt-1 flex justify-between text-xs">
+                  <span className="text-slate-600 dark:text-zinc-400">Secrets Found</span>
+                  <span className="font-mono text-slate-800 dark:text-zinc-200">
+                    {profile.secretsFound.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {profile.slayers.map((sl) => (
+                  <div key={sl.key} className="flex items-center justify-between text-xs">
+                    <span className="text-slate-700 dark:text-zinc-300">{sl.label}</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                      Lv.{sl.level}/{sl.maxLevel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-5">
+              <h3 className="mb-3 flex items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
+                <Pickaxe className="h-4 w-4 text-slate-600 dark:text-zinc-300" /> Mining & HOTM
+              </h3>
+              <div className="space-y-2.5 text-sm">
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Heart of the Mountain</span>
+                  <span className="font-mono font-bold text-sky-700 dark:text-sky-300">
+                    Tier {profile.hotmLevel}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Mithril Powder</span>
+                  <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                    {formatCoins(profile.mithrilPowder)}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Gemstone Powder</span>
+                  <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
+                    {formatCoins(profile.gemstonePowder)}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Glacite Powder</span>
+                  <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">
+                    {formatCoins(profile.glacitePowder)}
+                  </span>
+                </div>
+              </div>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-5">
+              <h3 className="mb-3 font-display text-base font-bold text-slate-900 dark:text-white">
+                Tiến Độ Khác
+              </h3>
+              <div className="space-y-2.5 text-sm">
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Garden Level</span>
+                  <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                    Lv.{profile.gardenLevel}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Fairy Souls</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                    {profile.fairySoulsCollected}/{profile.fairySoulsTotal}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Unique Minions</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-white">
+                    {profile.uniqueMinionsCount}
+                  </span>
+                </div>
+                <div className="flex justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <span className="text-slate-600 dark:text-zinc-400">Power Stone</span>
+                  <span className="font-mono font-semibold text-amber-700 dark:text-amber-300">
+                    {profile.selectedPower || 'Chưa chọn'}
+                  </span>
+                </div>
+              </div>
+            </LiquidGlassCard>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
