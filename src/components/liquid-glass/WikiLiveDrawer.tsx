@@ -1,7 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ExternalLink, Loader2, Sparkles, TrendingUp, X } from 'lucide-react';
-import { fetchWikiSummary, formatCoins, type BazaarProduct, type WikiSummary } from '../../lib/hypixelApi';
+import { BookOpen, Compass, ExternalLink, Hammer, Loader2, Sparkles, TrendingUp, X } from 'lucide-react';
+import {
+  fetchWikiSummary,
+  formatCoins,
+  type BazaarProduct,
+  type WikiParsedBlock,
+  type WikiSummary,
+} from '../../lib/hypixelApi';
+import { CRAFTING_RECIPES } from '../../data/recipes';
 import { LiquidGlassButton } from './LiquidGlassButton';
 import { LiquidGlassBadge } from './LiquidGlassBadge';
 
@@ -61,6 +68,76 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
 
   const bzKey = target?.itemId || target?.title.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
   const bzProd = bzKey ? bazaar[bzKey] : undefined;
+
+  const matchedRecipe = useMemo(() => {
+    if (!target) return null;
+    const tLower = target.title.trim().toLowerCase();
+    return (
+      CRAFTING_RECIPES.find(
+        (r) =>
+          (target.itemId && r.outputItemId === target.itemId) ||
+          r.wikiTitle.toLowerCase() === tLower ||
+          r.name.toLowerCase() === tLower
+      ) || null
+    );
+  }, [target]);
+
+  const renderWikiBlocks = (blocks: WikiParsedBlock[]) => (
+    <div className="space-y-3">
+      {blocks.map((blk, bIdx) => (
+        <div key={bIdx} className="space-y-2">
+          {blk.heading && (
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-zinc-100">
+              {blk.heading}
+            </h4>
+          )}
+          {blk.paragraphs.map((p, pIdx) => (
+            <p key={pIdx} className="text-xs leading-relaxed text-slate-700 dark:text-zinc-200">
+              {p}
+            </p>
+          ))}
+          {blk.bullets.length > 0 && (
+            <ul className="list-disc space-y-1 pl-4 text-xs text-slate-700 dark:text-zinc-200">
+              {blk.bullets.map((li, lIdx) => (
+                <li key={lIdx}>{li}</li>
+              ))}
+            </ul>
+          )}
+          {blk.tables.map((tbl, tIdx) => (
+            <div
+              key={tIdx}
+              className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-black/30"
+            >
+              <table className="w-full text-left text-xs">
+                {tbl.headers.some(Boolean) && (
+                  <thead className="border-b border-slate-200 bg-slate-100/80 text-[11px] font-semibold text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300">
+                    <tr>
+                      {tbl.headers.map((h, hIdx) => (
+                        <th key={hIdx} className="px-2.5 py-1.5 whitespace-nowrap">
+                          {h || '—'}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                )}
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                  {tbl.rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      {row.map((cell, cIdx) => (
+                        <td key={cIdx} className="px-2.5 py-1.5 text-slate-700 dark:text-zinc-200">
+                          {cell || '—'}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <AnimatePresence>
@@ -164,9 +241,55 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
                   </div>
                 )}
               </div>
+
+              {matchedRecipe && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-400/25 dark:bg-amber-500/10">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    <Hammer className="h-3.5 w-3.5" /> Công thức chế tạo nhanh ({matchedRecipe.station})
+                  </div>
+                  <div className="text-xs text-slate-700 dark:text-zinc-200">
+                    <strong>Yêu cầu:</strong> {matchedRecipe.collectionReq}
+                    {matchedRecipe.forgeTime ? ` • Thời gian đúc: ${matchedRecipe.forgeTime}` : ''}
+                  </div>
+                  <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-200">
+                    {matchedRecipe.ingredients.map((ing) => (
+                      <li key={ing.name}>
+                        • <span className="font-mono font-semibold">{ing.count}×</span> {ing.name}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+                    💡 {matchedRecipe.f2pNote}
+                  </p>
+                </div>
+              )}
+
+              {summary && (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-400/25 dark:bg-emerald-500/[0.08]">
+                  <div className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
+                    <Compass className="h-3.5 w-3.5" /> Cách Kiếm Vật Phẩm (Obtaining)
+                  </div>
+                  {summary.obtaining.length > 0 ? (
+                    renderWikiBlocks(summary.obtaining)
+                  ) : (
+                    <p className="text-xs text-slate-600 dark:text-zinc-300">
+                      Trang Wiki này không có bảng Obtaining riêng. Hãy mở trang gốc bên dưới để xem chi tiết nguồn rơi / cửa hàng.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {summary && summary.usage.length > 0 && (
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                    <BookOpen className="h-3.5 w-3.5" /> Công Dụng & Nâng Cấp (Usage)
+                  </div>
+                  {renderWikiBlocks(summary.usage)}
+                </div>
+              )}
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-200 dark:border-white/10 pt-4">
+            <div className="mt-4 grid grid-cols-1 gap-2 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-white/10">
               <a
                 href={
                   summary?.url ||
@@ -178,9 +301,25 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
                 rel="noopener noreferrer"
                 className="w-full"
               >
-                <LiquidGlassButton variant="primary" className="w-full">
-                  <span>Mở trang gốc trên Hypixel SkyBlock Wiki</span>
-                  <ExternalLink className="h-4 w-4" />
+                <LiquidGlassButton variant="primary" className="w-full text-xs">
+                  <span>Hypixel SkyBlock Wiki</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </LiquidGlassButton>
+              </a>
+              <a
+                href={
+                  summary?.officialWikiUrl ||
+                  `https://wiki.hypixel.net/${encodeURIComponent(
+                    target.title.replace(/ /g, '_')
+                  )}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full"
+              >
+                <LiquidGlassButton variant="secondary" className="w-full text-xs">
+                  <span>Official Hypixel Wiki</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
                 </LiquidGlassButton>
               </a>
             </div>
