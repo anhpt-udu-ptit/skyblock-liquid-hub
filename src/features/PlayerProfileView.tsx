@@ -16,10 +16,12 @@ import {
 import {
   fetchPlayerAccount,
   fetchPlayerProfile,
+  normalizePlayerInput,
   type PlayerAccount,
   type SyncedPlayerProfile,
 } from '../lib/playerApi';
 import { formatCoins } from '../lib/hypixelApi';
+import { mapApiRankToPlayerRank, RANK_CONFIGS } from '../lib/rankConfig';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -44,7 +46,7 @@ export function PlayerProfileView({
   const [selectedSkillKey, setSelectedSkillKey] = useState<string>('combat');
 
   const handleSync = async (targetIgn?: string, profileId?: string) => {
-    const nameToFetch = (targetIgn ?? ignInput).trim();
+    const nameToFetch = normalizePlayerInput(targetIgn ?? ignInput);
     if (!nameToFetch) {
       setError('Vui lòng nhập Minecraft Username (IGN)');
       return;
@@ -135,6 +137,25 @@ export function PlayerProfileView({
           </div>
         )}
 
+        {/* Profile Selector Pills & Quick Test */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-500 dark:text-zinc-400">Thử nhanh:</span>
+          {['Refraction', 'DeathStreeks', 'Technoblade'].map((sample) => (
+            <button
+              key={sample}
+              type="button"
+              disabled={loading}
+              onClick={() => {
+                setIgnInput(sample);
+                handleSync(sample);
+              }}
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-medium text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 cursor-pointer"
+            >
+              {sample}
+            </button>
+          ))}
+        </div>
+
         {/* Profile Selector Pills */}
         {account && account.profiles.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -188,6 +209,14 @@ export function PlayerProfileView({
                     <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
                       {profile.username}
                     </h2>
+                    {account?.rank && (() => {
+                      const rc = RANK_CONFIGS[mapApiRankToPlayerRank(account.rank)];
+                      return (
+                        <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${rc.badgeClass}`}>
+                          {rc.label}
+                        </span>
+                      );
+                    })()}
                     <LiquidGlassBadge label={`SkyBlock Lv.${profile.skyblockLevel}`} tone="DIVINE" />
                     <LiquidGlassBadge label={profile.profileName} tone="INFO" />
                     {profile.cookieBuffActive && (
@@ -300,6 +329,16 @@ export function PlayerProfileView({
                         <li key={i}>💡 {tip}</li>
                       ))}
                     </ul>
+                  )}
+                  {g.whereToGet.length > 0 && (
+                    <div className="mt-2 space-y-1 border-t border-sky-200/70 pt-2 text-slate-700 dark:border-sky-400/20 dark:text-zinc-300">
+                      <div className="font-semibold text-sky-800 dark:text-sky-200">📍 Nơi mua / kiếm Pet & Đồ:</div>
+                      {g.whereToGet.map((src) => (
+                        <div key={src.item}>
+                          <strong>{src.item}:</strong> {src.how}
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               );

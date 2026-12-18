@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Calculator,
+  Check,
   Clock,
+  Copy,
   Crown,
   Flame,
   ShieldCheck,
@@ -13,6 +15,12 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import { DailyChecklistCard } from '../components/DailyChecklistCard';
+import {
+  RANK_CONFIGS,
+  RANK_LIST,
+  WARP_COMMANDS,
+  type PlayerRank,
+} from '../lib/rankConfig';
 import type { AssetMap } from '../lib/assetMap';
 import type { TabId } from '../components/liquid-glass/LiquidGlassNavbar';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -32,6 +40,8 @@ interface DashboardViewProps {
   wikiCount: number;
   itemsCount: number;
   assetMap: AssetMap;
+  selectedRank: PlayerRank;
+  onChangeRank: (next: PlayerRank) => void;
   syncedProfile: SyncedPlayerProfile | null;
   onNavigateTab: (tab: TabId) => void;
   onOpenWiki: (target: WikiDrawerTarget) => void;
@@ -44,11 +54,21 @@ export function DashboardView({
   wikiCount,
   itemsCount,
   assetMap,
+  selectedRank,
+  onChangeRank,
   syncedProfile,
   onNavigateTab,
   onOpenWiki,
 }: DashboardViewProps) {
   const [now, setNow] = useState(Date.now());
+  const [copiedWarp, setCopiedWarp] = useState<string | null>(null);
+  const rankCfg = RANK_CONFIGS[selectedRank];
+
+  const copyWarp = (cmd: string) => {
+    Promise.resolve(navigator.clipboard?.writeText(cmd)).catch(() => {});
+    setCopiedWarp(cmd);
+    setTimeout(() => setCopiedWarp(null), 1500);
+  };
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -72,7 +92,7 @@ export function DashboardView({
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
-              <LiquidGlassBadge label="F2P / Non-Rank Optimized" tone="F2P" />
+              <LiquidGlassBadge label="Hỗ Trợ Mọi Rank (Non-Rank → MVP++)" tone="F2P" />
               <LiquidGlassBadge
                 label={`${wikiCount.toLocaleString()} Trang Wiki • ${itemsCount.toLocaleString()} Items`}
                 tone="DIVINE"
@@ -82,9 +102,26 @@ export function DashboardView({
               Trung tâm Công cụ Hypixel SkyBlock
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 dark:text-zinc-300 sm:text-base">
-              Bản đồ thực tế top-down kèm tọa độ NPC, lộ trình từ 0 → Endgame cho tài khoản Free,
+              Bản đồ thực tế kèm 293 Fairy Souls & 112 NPC, lộ trình từ 0 → Endgame tối ưu theo Rank,
               đồng bộ trực tiếp tài khoản Minecraft và bảng giá Bazaar / Auction House thời gian thực.
             </p>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Rank của bạn:</span>
+              {RANK_LIST.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => onChangeRank(r.id)}
+                  className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-all cursor-pointer ${
+                    selectedRank === r.id
+                      ? `${r.badgeClass} ring-2 ring-sky-400/50`
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+                  }`}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap gap-2.5 pt-1">
               <LiquidGlassButton variant="primary" onClick={() => onNavigateTab('profile')}>
                 <User className="h-4 w-4" />
@@ -252,28 +289,78 @@ export function DashboardView({
       </div>
 
       <LiquidGlassCard className="p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-            <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> Quy Tắc Vàng Cho Tài Khoản Free
-          </h2>
+        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+              <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" /> Đặc Quyền & Lệnh /warp Cho Rank{' '}
+              <span className={`rounded-full border px-2 py-0.5 text-xs ${rankCfg.badgeClass}`}>
+                {rankCfg.label}
+              </span>
+            </h2>
+            <p className="mt-1 text-xs text-slate-600 dark:text-zinc-300">{rankCfg.summary}</p>
+          </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-sm text-slate-700 dark:text-zinc-300">
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-            <strong className="text-emerald-700 dark:text-emerald-300">1. Hai Cookie miễn phí đầu game:</strong> Lấy 1
-            từ Elizabeth (Community Center) và 1 từ Brigette (Security Hall) — đừng bỏ phí 8 ngày buff.
+
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="text-slate-500 dark:text-zinc-400">Wardrobe Slots</div>
+            <div className="mt-0.5 font-mono text-base font-bold text-slate-900 dark:text-white">
+              {rankCfg.wardrobeSlots} slots
+            </div>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-            <strong className="text-sky-700 dark:text-sky-300">2. Bù đắp thiếu Quick Craft & Wardrobe:</strong>{' '}
-            Mua Personal Compactor 4000 càng sớm càng tốt; dùng 2 slot Wardrobe cho 1 bộ Combat + 1 bộ Mining/Farming.
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="text-slate-500 dark:text-zinc-400">Quick Craft</div>
+            <div className="mt-0.5 font-mono text-base font-bold text-slate-900 dark:text-white">
+              {rankCfg.quickCraft ? 'Đã mở' : 'Dùng Compactor'}
+            </div>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-            <strong className="text-amber-700 dark:text-amber-300">3. Di chuyển không cần MVP+:</strong> Đặt Portal
-            trên Private Island, mua Rare Travel Scrolls (`/warp hub`, `/warp end`, `/warp mines`) + Aspect of the End.
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="text-slate-500 dark:text-zinc-400">Epic Travel Scrolls</div>
+            <div className="mt-0.5 font-mono text-base font-bold text-slate-900 dark:text-white">
+              {rankCfg.epicTravelScrolls ? 'Mở toàn bộ' : 'Chỉ Rare Scrolls'}
+            </div>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
-            <strong className="text-slate-900 dark:text-zinc-100">4. Rift Dimension mỗi 4 tiếng:</strong> Vào miễn
-            phí tại Wizard Tower (Hub) để kiếm hàng chục triệu coins không phụ thuộc đồ ngoài.
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="text-slate-500 dark:text-zinc-400">Runecrafting Cap</div>
+            <div className="mt-0.5 font-mono text-base font-bold text-slate-900 dark:text-white">
+              Lv.{rankCfg.runecraftingCap}
+            </div>
           </div>
+        </div>
+
+        <div className="text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-2">
+          Bấm để sao chép nhanh lệnh dịch chuyển (/warp):
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {WARP_COMMANDS.map((w) => {
+            const locked = w.mvpPlusOnly && !rankCfg.epicTravelScrolls;
+            return (
+              <button
+                key={w.command}
+                type="button"
+                onClick={() => copyWarp(w.command)}
+                title={locked ? `${w.label} (Yêu cầu MVP+ trở lên)` : `Sao chép ${w.command} (${w.label})`}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                  locked
+                    ? 'border-slate-200 bg-slate-100/70 text-slate-400 dark:border-white/5 dark:bg-white/[0.02] dark:text-zinc-500'
+                    : 'border-slate-200 bg-white text-slate-800 hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-200'
+                }`}
+              >
+                <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">{w.command}</span>
+                <span>• {w.label}</span>
+                {w.mvpPlusOnly && (
+                  <span className="rounded bg-cyan-100 px-1 text-[9px] font-bold text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300">
+                    MVP+
+                  </span>
+                )}
+                {copiedWarp === w.command ? (
+                  <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3 opacity-60" />
+                )}
+              </button>
+            );
+          })}
         </div>
       </LiquidGlassCard>
     </div>

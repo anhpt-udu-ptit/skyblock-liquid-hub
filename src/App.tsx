@@ -11,6 +11,11 @@ import {
 } from './components/liquid-glass/WikiLiveDrawer';
 import type { AssetMap } from './lib/assetMap';
 import type { FairySoulEntry } from './lib/fairySouls';
+import {
+  mapApiRankToPlayerRank,
+  RANK_CONFIGS,
+  type PlayerRank,
+} from './lib/rankConfig';
 import type { PlayerAccount, SyncedPlayerProfile } from './lib/playerApi';
 import {
   fetchBazaar,
@@ -42,6 +47,7 @@ const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
 const PLAYER_STORAGE_KEY = 'skyblock_liquid_hub_player_v1';
 const SCALE_STORAGE_KEY = 'skyblock_liquid_hub_scale_v1';
 const FAIRY_SOULS_STORAGE_KEY = 'skyblock_liquid_hub_fairysouls_v1';
+const RANK_STORAGE_KEY = 'skyblock_liquid_hub_rank_v1';
 const VALID_ROADMAP_IDS = new Set(ROADMAP_STEPS.map((s) => s.id));
 
 function isValidStoredProfile(p: unknown): p is SyncedPlayerProfile {
@@ -91,6 +97,24 @@ export function App() {
     }
     return 100;
   });
+
+  const [selectedRank, setSelectedRank] = useState<PlayerRank>(() => {
+    try {
+      const saved = localStorage.getItem(RANK_STORAGE_KEY) as PlayerRank | null;
+      if (saved && saved in RANK_CONFIGS) return saved;
+    } catch {
+      // ignore
+    }
+    return 'NON';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(RANK_STORAGE_KEY, selectedRank);
+    } catch {
+      // ignore
+    }
+  }, [selectedRank]);
 
   useEffect(() => {
     document.documentElement.style.fontSize = `${uiScale}%`;
@@ -154,6 +178,9 @@ export function App() {
   const handlePlayerSynced = (account: PlayerAccount, profile: SyncedPlayerProfile) => {
     setSyncedAccount(account);
     setSyncedProfile(profile);
+    if (account.rank) {
+      setSelectedRank(mapApiRankToPlayerRank(account.rank));
+    }
     try {
       localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ account, profile }));
     } catch {
@@ -352,6 +379,8 @@ export function App() {
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
         uiScale={uiScale}
         onChangeUiScale={setUiScale}
+        selectedRank={selectedRank}
+        onChangeRank={setSelectedRank}
         syncedProfile={syncedProfile}
       />
 
@@ -364,6 +393,8 @@ export function App() {
             wikiCount={wikiIndex.length}
             itemsCount={hypixelItems.length}
             assetMap={assetMap}
+            selectedRank={selectedRank}
+            onChangeRank={setSelectedRank}
             syncedProfile={syncedProfile}
             onNavigateTab={setActiveTab}
             onOpenWiki={setWikiTarget}
@@ -391,6 +422,7 @@ export function App() {
           <RoadmapView
             completedIds={completedIds}
             assetMap={assetMap}
+            selectedRank={selectedRank}
             syncedProfile={syncedProfile}
             onToggleStep={toggleRoadmapStep}
             onResetProgress={() => setCompletedIds(new Set())}
@@ -426,7 +458,12 @@ export function App() {
           />
         )}
         {activeTab === 'crafting' && (
-          <CraftingView bazaar={bazaar} assetMap={assetMap} onOpenWiki={setWikiTarget} />
+          <CraftingView
+            bazaar={bazaar}
+            assetMap={assetMap}
+            selectedRank={selectedRank}
+            onOpenWiki={setWikiTarget}
+          />
         )}
         {activeTab === 'calculators' && (
           <CalculatorsView

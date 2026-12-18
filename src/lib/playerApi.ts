@@ -114,13 +114,65 @@ async function parseJsonSafe(res: Response, contextLabel: string): Promise<any> 
   }
 }
 
-export async function fetchPlayerAccount(username: string): Promise<PlayerAccount> {
-  const clean = username.trim();
-  if (!clean) throw new Error('Vui lòng nhập Minecraft Username (IGN)');
+export function normalizePlayerInput(raw: string): string {
+  let clean = raw.trim();
+  // Hỗ trợ dán URL SkyCrypt hoặc NameMC
+  const skycryptMatch = clean.match(/sky\.shiiyu\.moe\/stats\/([^/?#]+)/i);
+  if (skycryptMatch?.[1]) clean = skycryptMatch[1];
+  const namemcMatch = clean.match(/namemc\.com\/profile\/([^/?#]+)/i);
+  if (namemcMatch?.[1]) clean = namemcMatch[1];
 
-  const res = await fetch(`/api/elite/account/${encodeURIComponent(clean)}`);
+  clean = clean.trim();
+  // EliteSkyblock API chỉ nhận UUID 32 ký tự không có dấu '-'
+  if (/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(clean)) {
+    return clean.replace(/-/g, '');
+  }
+  return clean;
+}
+
+async function resolveMojangUuidViaPlayerDb(
+  ignOrUuid: string
+): Promise<{ rawId: string; username: string } | null> {
+  try {
+    const res = await fetch(`https://playerdb.co/api/player/minecraft/${encodeURIComponent(ignOrUuid)}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const rawId = json?.data?.player?.raw_id;
+    const username = json?.data?.player?.username;
+    if (json?.success && typeof rawId === 'string' && /^[a-fA-F0-9]{32}$/.test(rawId)) {
+      return { rawId, username: typeof username === 'string' ? username : ignOrUuid };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPlayerAccount(username: string): Promise<PlayerAccount> {
+  const clean = normalizePlayerInput(username);
+  if (!clean) throw new Error('Vui lòng nhập Minecraft Username (IGN) hoặc UUID');
+
+  let res = await fetch(`/api/elite/account/${encodeURIComponent(clean)}`);
+  let resolvedFromMojang: { rawId: string; username: string } | null = null;
+
+  if (res.status === 404) {
+    resolvedFromMojang = await resolveMojangUuidViaPlayerDb(clean);
+    if (resolvedFromMojang) {
+      res = await fetch(`/api/elite/account/${encodeURIComponent(resolvedFromMojang.rawId)}`);
+    }
+  }
+
   if (!res.ok) {
-    if (res.status === 404) throw new Error(`Không tìm thấy người chơi "${clean}"`);
+    if (res.status === 404) {
+      if (resolvedFromMojang) {
+        throw new Error(
+          `Đã tìm thấy tài khoản Minecraft "${resolvedFromMojang.username}", nhưng tài khoản này chưa có dữ liệu Hypixel SkyBlock công khai.`
+        );
+      }
+      throw new Error(
+        `Không tìm thấy tài khoản Minecraft Java "${clean}". Hãy kiểm tra lại chính tả (tài khoản Cracked/Bedrock không hỗ trợ Hypixel).`
+      );
+    }
     if (res.status === 429) throw new Error('Elite API đang giới hạn tốc độ, vui lòng thử lại sau vài giây.');
     throw new Error(`Elite API trả lỗi HTTP ${res.status}`);
   }
@@ -140,7 +192,7 @@ export async function fetchPlayerAccount(username: string): Promise<PlayerAccoun
 
   return {
     uuid: data.id,
-    name: data.name || clean,
+    name: data.name || resolvedFromMojang?.username || clean,
     rank: data.playerData?.rank || data.playerData?.packageRank || null,
     guildName: data.playerData?.guildMember?.guild?.name || null,
     avatarUrl: `https://mc-heads.net/avatar/${encodeURIComponent(data.name || clean)}/64`,

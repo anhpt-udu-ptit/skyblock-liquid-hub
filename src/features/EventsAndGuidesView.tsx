@@ -92,7 +92,8 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
       s.earlyMethod.toLowerCase().includes(q) ||
       s.midLateMethod.toLowerCase().includes(q) ||
       s.wisdomSources.toLowerCase().includes(q) ||
-      s.proTips.some((t) => t.toLowerCase().includes(q))
+      s.proTips.some((t) => t.toLowerCase().includes(q)) ||
+      s.whereToGet.some((w) => w.item.toLowerCase().includes(q) || w.how.toLowerCase().includes(q))
   );
 
   return (
@@ -343,6 +344,9 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
                 >
                   <div className="font-bold text-slate-900 dark:text-white">{tip.title}</div>
                   <p className="mt-1 leading-relaxed text-slate-700 dark:text-zinc-300">{tip.detail}</p>
+                  <p className="mt-1.5 rounded-lg bg-white/80 px-2 py-1 text-[11px] text-amber-900 dark:bg-black/30 dark:text-amber-200">
+                    📍 <strong>Nơi lấy:</strong> {tip.whereToGet}
+                  </p>
                 </div>
               ))}
             </div>
@@ -374,6 +378,25 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
                           <li key={i}>💡 {tip}</li>
                         ))}
                       </ul>
+                    )}
+                    {s.whereToGet.length > 0 && (
+                      <div className="mt-2.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] dark:border-white/10 dark:bg-white/[0.03]">
+                        <div className="font-bold text-slate-800 dark:text-zinc-100">📍 Nơi mua / kiếm nhanh:</div>
+                        {s.whereToGet.map((src) => (
+                          <div key={src.item} className="flex items-start justify-between gap-2 text-slate-600 dark:text-zinc-300">
+                            <div>
+                              <strong className="text-sky-700 dark:text-sky-300">{src.item}:</strong> {src.how}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onOpenWiki({ title: src.wikiTitle })}
+                              className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 hover:border-sky-400 dark:border-white/15 dark:bg-black/40 dark:text-sky-300 cursor-pointer"
+                            >
+                              Wiki
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
                   <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-800 dark:border-sky-400/20 dark:bg-sky-500/10 dark:text-sky-200">

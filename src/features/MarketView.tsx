@@ -41,6 +41,7 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
   const [bzSort, setBzSort] = useState<'volume' | 'margin' | 'buyDesc' | 'buyAsc'>('volume');
   const [ahTierFilter, setAhTierFilter] = useState<string>('ALL');
   const [ahCatFilter, setAhCatFilter] = useState<string>('ALL');
+  const [ahSort, setAhSort] = useState<'priceAsc' | 'priceDesc' | 'tierDesc'>('priceAsc');
   const [refreshing, setRefreshing] = useState(false);
 
   const [ahItems, setAhItems] = useState<AuctionItem[]>([]);
@@ -67,6 +68,16 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
 
   const filteredAh = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const tierOrder: Record<string, number> = {
+      COMMON: 1,
+      UNCOMMON: 2,
+      RARE: 3,
+      EPIC: 4,
+      LEGENDARY: 5,
+      MYTHIC: 6,
+      DIVINE: 7,
+      SPECIAL: 8,
+    };
     return ahItems
       .filter((a) => {
         if (ahTierFilter !== 'ALL' && a.tier !== ahTierFilter) return false;
@@ -74,9 +85,16 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
         if (!q) return true;
         return a.itemName.toLowerCase().includes(q);
       })
-      .sort((a, b) => a.startingBid - b.startingBid)
+      .sort((a, b) => {
+        if (ahSort === 'priceDesc') return b.startingBid - a.startingBid;
+        if (ahSort === 'tierDesc') {
+          const td = (tierOrder[b.tier] || 0) - (tierOrder[a.tier] || 0);
+          return td !== 0 ? td : a.startingBid - b.startingBid;
+        }
+        return a.startingBid - b.startingBid;
+      })
       .slice(0, 60);
-  }, [ahItems, query, ahTierFilter, ahCatFilter]);
+  }, [ahItems, query, ahTierFilter, ahCatFilter, ahSort]);
 
   const handleRefreshBz = async () => {
     setRefreshing(true);
@@ -140,7 +158,7 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
 
         {/* Aligned Filters Row */}
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
-          <div className="relative sm:col-span-6">
+          <div className={`relative ${tab === 'bazaar' ? 'sm:col-span-6' : 'sm:col-span-4'}`}>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
@@ -216,6 +234,17 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
                     { value: 'armor', label: 'Giáp' },
                     { value: 'accessories', label: 'Phụ kiện' },
                     { value: 'misc', label: 'Khác / Pet' },
+                  ]}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <CustomSelect
+                  value={ahSort}
+                  onChange={setAhSort}
+                  options={[
+                    { value: 'priceAsc', label: 'Giá thấp → cao' },
+                    { value: 'priceDesc', label: 'Giá cao → thấp' },
+                    { value: 'tierDesc', label: 'Độ hiếm cao nhất' },
                   ]}
                 />
               </div>

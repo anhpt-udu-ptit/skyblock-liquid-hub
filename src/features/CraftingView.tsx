@@ -1,7 +1,18 @@
-import { useMemo, useState } from 'react';
-import { ExternalLink, Flame, Hammer, Search } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowUpDown,
+  CheckCircle2,
+  Circle,
+  ExternalLink,
+  Flame,
+  Hammer,
+  Search,
+  Swords,
+} from 'lucide-react';
 import { CRAFTING_RECIPES } from '../data/recipes';
+import { GEAR_BRANCHES, GEAR_ROADMAP, type GearBranch } from '../data/gearRoadmap';
 import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
+import { RANK_CONFIGS, type PlayerRank } from '../lib/rankConfig';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -13,15 +24,75 @@ import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer
 interface CraftingViewProps {
   bazaar: Record<string, BazaarProduct>;
   assetMap: AssetMap;
+  selectedRank: PlayerRank;
   onOpenWiki: (target: WikiDrawerTarget) => void;
 }
 
-export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps) {
+const GEAR_ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_gear_roadmap_v1';
+const VALID_GEAR_IDS = new Set(GEAR_ROADMAP.map((g) => g.id));
+
+export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: CraftingViewProps) {
+  const [subTab, setSubTab] = useState<'recipes' | 'gear-roadmap'>('recipes');
   const [selectedId, setSelectedId] = useState(CRAFTING_RECIPES[0].id);
   const [query, setQuery] = useState('');
   const [stationFilter, setStationFilter] = useState<'ALL' | '3x3 Crafting Table' | 'Dwarven Forge'>('ALL');
   const [tierFilter, setTierFilter] = useState<string>('ALL');
   const [catFilter, setCatFilter] = useState<string>('ALL');
+
+  // Gear Roadmap states
+  const [branchFilter, setBranchFilter] = useState<'ALL' | GearBranch>('ALL');
+  const [gearTypeFilter, setGearTypeFilter] = useState<string>('ALL');
+  const [gearSort, setGearSort] = useState<'levelAsc' | 'levelDesc'>('levelAsc');
+  const [ownedGearIds, setOwnedGearIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(GEAR_ROADMAP_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.map(String).filter((id) => VALID_GEAR_IDS.has(id)));
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return new Set();
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GEAR_ROADMAP_STORAGE_KEY, JSON.stringify(Array.from(ownedGearIds)));
+    } catch {
+      // ignore
+    }
+  }, [ownedGearIds]);
+
+  const toggleOwnedGear = (id: string) => {
+    setOwnedGearIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const rankCfg = RANK_CONFIGS[selectedRank];
+
+  const filteredGear = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return GEAR_ROADMAP.filter((g) => {
+      if (branchFilter !== 'ALL' && g.branch !== branchFilter) return false;
+      if (gearTypeFilter !== 'ALL' && g.itemType !== gearTypeFilter) return false;
+      if (!q) return true;
+      return (
+        g.name.toLowerCase().includes(q) ||
+        g.stage.toLowerCase().includes(q) ||
+        g.requirement.toLowerCase().includes(q) ||
+        g.craftOrObtain.toLowerCase().includes(q)
+      );
+    }).sort((a, b) =>
+      gearSort === 'levelAsc' ? a.levelRank - b.levelRank : b.levelRank - a.levelRank
+    );
+  }, [branchFilter, gearTypeFilter, gearSort, query]);
 
   const filteredRecipes = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -72,69 +143,239 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Công Thức Chế Tạo Đầy Đủ (F2P → Endgame)
+              Chế Tạo & Roadmap Vũ Khí / Trang Bị
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-400">
-              {CRAFTING_RECIPES.length} công thức cốt lõi 3×3 & Dwarven Forge — tự động tính giá nguyên liệu theo Bazaar live.
+              {CRAFTING_RECIPES.length} công thức 3×3 & Forge + Lộ trình nâng cấp trang bị theo từng cấp độ cho Rank{' '}
+              <strong className="text-sky-700 dark:text-sky-300">{rankCfg.label}</strong>.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {(['ALL', '3x3 Crafting Table', 'Dwarven Forge'] as const).map((st) => (
-              <LiquidGlassButton
-                key={st}
-                size="sm"
-                variant={stationFilter === st ? 'primary' : 'secondary'}
-                active={stationFilter === st}
-                onClick={() => setStationFilter(st)}
-              >
-                {st === 'ALL' ? 'Tất cả trạm' : st === '3x3 Crafting Table' ? 'Bàn 3×3' : 'Forge'}
-              </LiquidGlassButton>
-            ))}
+          <div className="flex flex-wrap gap-2">
+            <LiquidGlassButton
+              size="sm"
+              variant={subTab === 'recipes' ? 'primary' : 'secondary'}
+              active={subTab === 'recipes'}
+              onClick={() => setSubTab('recipes')}
+            >
+              <Hammer className="h-3.5 w-3.5" />
+              <span>Công Thức (3×3 & Forge)</span>
+            </LiquidGlassButton>
+            <LiquidGlassButton
+              size="sm"
+              variant={subTab === 'gear-roadmap' ? 'primary' : 'secondary'}
+              active={subTab === 'gear-roadmap'}
+              onClick={() => setSubTab('gear-roadmap')}
+            >
+              <Swords className="h-3.5 w-3.5" />
+              <span>Roadmap Vũ Khí & Trang Bị</span>
+            </LiquidGlassButton>
           </div>
         </div>
 
-        {/* Aligned Filters Row */}
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
-          <div className="relative sm:col-span-6">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm tên công thức, nguyên liệu hoặc Collection..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
-            />
+        {subTab === 'recipes' ? (
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap gap-1.5">
+              {(['ALL', '3x3 Crafting Table', 'Dwarven Forge'] as const).map((st) => (
+                <LiquidGlassButton
+                  key={st}
+                  size="sm"
+                  variant={stationFilter === st ? 'primary' : 'secondary'}
+                  active={stationFilter === st}
+                  onClick={() => setStationFilter(st)}
+                >
+                  {st === 'ALL' ? 'Tất cả trạm' : st === '3x3 Crafting Table' ? 'Bàn 3×3' : 'Forge'}
+                </LiquidGlassButton>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div className="relative sm:col-span-6">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm tên công thức, nguyên liệu hoặc Collection..."
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <CustomSelect
+                  value={tierFilter}
+                  onChange={setTierFilter}
+                  options={[
+                    { value: 'ALL', label: 'Mọi giai đoạn' },
+                    { value: 'Early / F2P', label: 'Early / F2P' },
+                    { value: 'Mid Game', label: 'Mid Game' },
+                    { value: 'Late / Endgame', label: 'Late / Endgame' },
+                  ]}
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <CustomSelect
+                  value={catFilter}
+                  onChange={setCatFilter}
+                  options={[
+                    { value: 'ALL', label: 'Mọi loại đồ' },
+                    { value: 'Weapon', label: 'Vũ khí (Weapon)' },
+                    { value: 'Armor', label: 'Giáp (Armor)' },
+                    { value: 'Tool & Minion', label: 'Công cụ & Minion' },
+                    { value: 'Accessory & Utility', label: 'Phụ kiện & Tiện ích' },
+                    { value: 'Forge', label: 'Đồ Forge' },
+                  ]}
+                />
+              </div>
+            </div>
           </div>
-          <div className="sm:col-span-3">
-            <CustomSelect
-              value={tierFilter}
-              onChange={setTierFilter}
-              options={[
-                { value: 'ALL', label: 'Mọi giai đoạn' },
-                { value: 'Early / F2P', label: 'Early / F2P' },
-                { value: 'Mid Game', label: 'Mid Game' },
-                { value: 'Late / Endgame', label: 'Late / Endgame' },
-              ]}
-            />
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+            <div className="relative sm:col-span-4">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tìm vũ khí, giáp, công cụ (vd: Juju, Hyperion, Divan)..."
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <CustomSelect
+                value={branchFilter}
+                onChange={setBranchFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả 6 nhánh nghề' },
+                  ...GEAR_BRANCHES.map((b) => ({ value: b.id, label: b.label })),
+                ]}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <CustomSelect
+                value={gearTypeFilter}
+                onChange={setGearTypeFilter}
+                options={[
+                  { value: 'ALL', label: 'Mọi loại' },
+                  { value: 'Vũ khí', label: 'Vũ khí' },
+                  { value: 'Giáp', label: 'Giáp' },
+                  { value: 'Công cụ', label: 'Công cụ' },
+                ]}
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <CustomSelect
+                value={gearSort}
+                onChange={setGearSort}
+                options={[
+                  { value: 'levelAsc', label: 'Sắp xếp cấp độ: Thấp → Cao' },
+                  { value: 'levelDesc', label: 'Sắp xếp cấp độ: Cao → Thấp' },
+                ]}
+              />
+            </div>
           </div>
-          <div className="sm:col-span-3">
-            <CustomSelect
-              value={catFilter}
-              onChange={setCatFilter}
-              options={[
-                { value: 'ALL', label: 'Mọi loại đồ' },
-                { value: 'Weapon', label: 'Vũ khí (Weapon)' },
-                { value: 'Armor', label: 'Giáp (Armor)' },
-                { value: 'Tool & Minion', label: 'Công cụ & Minion' },
-                { value: 'Accessory & Utility', label: 'Phụ kiện & Tiện ích' },
-                { value: 'Forge', label: 'Đồ Forge' },
-              ]}
-            />
-          </div>
-        </div>
+        )}
       </LiquidGlassCard>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      {subTab === 'gear-roadmap' ? (
+        <div className="space-y-4">
+          <LiquidGlassCard className="flex flex-wrap items-center justify-between gap-2 p-4 text-xs">
+            <span className="text-slate-700 dark:text-zinc-200">
+              <strong className="text-sky-700 dark:text-sky-300">
+                Đã sở hữu / chế tạo {ownedGearIds.size}/{GEAR_ROADMAP.length} trang bị
+              </strong>{' '}
+              • {rankCfg.quickCraft ? 'Rank của bạn đã mở Quick Craft giúp chế tạo nhanh hơn.' : 'Gợi ý: Non-Rank nên dùng Personal Compactor 4000 khi gom nguyên liệu.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setGearSort((s) => (s === 'levelAsc' ? 'levelDesc' : 'levelAsc'))}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:border-sky-400 dark:border-white/15 dark:bg-white/5 dark:text-zinc-200 cursor-pointer"
+            >
+              <ArrowUpDown className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
+              <span>{gearSort === 'levelAsc' ? 'Đang xếp: Thấp → Cao' : 'Đang xếp: Cao → Thấp'}</span>
+            </button>
+          </LiquidGlassCard>
+
+          {filteredGear.length === 0 ? (
+            <LiquidGlassCard className="p-6 text-center text-sm text-slate-500 dark:text-zinc-400">
+              Không tìm thấy trang bị nào khớp bộ lọc hiện tại.
+            </LiquidGlassCard>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {filteredGear.map((g) => {
+                const owned = ownedGearIds.has(g.id);
+                const bz = g.bazaarId ? bazaar[g.bazaarId] : undefined;
+                return (
+                  <LiquidGlassCard
+                    key={g.id}
+                    className={`flex flex-col justify-between p-5 transition-all ${
+                      owned
+                        ? 'border-emerald-300 bg-emerald-50/70 opacity-85 dark:border-emerald-400/25 dark:bg-emerald-500/[0.06]'
+                        : ''
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleOwnedGear(g.id)}
+                          className="flex flex-1 items-start gap-3 text-left cursor-pointer"
+                        >
+                          {owned ? (
+                            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                          ) : (
+                            <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-400 dark:text-zinc-400" />
+                          )}
+                          <WikiAssetIcon assetMap={assetMap} name={g.wikiTitle} size="md" />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <LiquidGlassBadge label={g.stage} tone="INFO" />
+                              <LiquidGlassBadge label={g.tier} tone={g.tier} />
+                              <LiquidGlassBadge label={g.itemType} tone="COMMON" />
+                            </div>
+                            <h3
+                              className={`mt-1.5 font-display text-base font-bold ${
+                                owned ? 'line-through text-slate-400 dark:text-zinc-400' : 'text-slate-900 dark:text-white'
+                              }`}
+                            >
+                              {g.name}
+                            </h3>
+                          </div>
+                        </button>
+
+                        <LiquidGlassButton
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => onOpenWiki({ title: g.wikiTitle, tier: g.tier })}
+                          aria-label={`Mở Wiki ${g.name}`}
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </LiquidGlassButton>
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-zinc-300">
+                        <div>
+                          <strong className="text-amber-700 dark:text-amber-300">• Yêu cầu:</strong> {g.requirement}
+                        </div>
+                        <div>
+                          <strong className="text-slate-900 dark:text-white">• Cách chế tạo / kiếm:</strong>{' '}
+                          {g.craftOrObtain}
+                        </div>
+                        {bz && (
+                          <div className="font-mono text-emerald-700 dark:text-emerald-300">
+                            • Nguyên liệu ({g.bazaarId}): {formatCoins(bz.buyPrice)} coins/cái
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] text-emerald-900 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
+                      💡 {g.allRankTip}
+                    </div>
+                  </LiquidGlassCard>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Recipe List */}
         <div className="max-h-[580px] space-y-2 overflow-y-auto pr-1 lg:col-span-4">
           {filteredRecipes.length === 0 ? (
@@ -331,7 +572,8 @@ export function CraftingView({ bazaar, assetMap, onOpenWiki }: CraftingViewProps
             </div>
           </div>
         </LiquidGlassCard>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

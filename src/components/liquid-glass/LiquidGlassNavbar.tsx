@@ -14,6 +14,7 @@ import {
   User,
 } from 'lucide-react';
 import { LiquidGlassButton } from './LiquidGlassButton';
+import { RANK_CONFIGS, RANK_LIST, type PlayerRank } from '../../lib/rankConfig';
 import type { SyncedPlayerProfile } from '../../lib/playerApi';
 
 export type TabId =
@@ -57,6 +58,8 @@ interface LiquidGlassNavbarProps {
   onToggleTheme: () => void;
   uiScale: number;
   onChangeUiScale: (next: number) => void;
+  selectedRank: PlayerRank;
+  onChangeRank: (next: PlayerRank) => void;
   syncedProfile: SyncedPlayerProfile | null;
 }
 
@@ -69,8 +72,16 @@ export function LiquidGlassNavbar({
   onToggleTheme,
   uiScale,
   onChangeUiScale,
+  selectedRank,
+  onChangeRank,
   syncedProfile,
 }: LiquidGlassNavbarProps) {
+  const rankCfg = RANK_CONFIGS[selectedRank];
+  const cycleRank = () => {
+    const idx = RANK_LIST.findIndex((r) => r.id === selectedRank);
+    const next = RANK_LIST[(idx + 1) % RANK_LIST.length];
+    onChangeRank(next.id);
+  };
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-2.5 sm:px-5 lg:px-6">
@@ -84,9 +95,14 @@ export function LiquidGlassNavbar({
                 <span className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white">
                   SkyBlock Hub
                 </span>
-                <span className="rounded-full border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-300">
-                  F2P
-                </span>
+                <button
+                  type="button"
+                  onClick={cycleRank}
+                  title={`Rank đang chọn: ${rankCfg.label} — Bấm để đổi Rank nhanh`}
+                  className={`rounded-full border px-1.5 py-0.5 text-[10px] font-semibold transition-opacity hover:opacity-85 cursor-pointer ${rankCfg.badgeClass}`}
+                >
+                  {rankCfg.shortLabel}
+                </button>
               </div>
               <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-zinc-400">
                 <span

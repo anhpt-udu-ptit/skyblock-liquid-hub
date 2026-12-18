@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { normalizePlayerInput } from '../src/lib/playerApi.ts';
+import { mapApiRankToPlayerRank } from '../src/lib/rankConfig.ts';
+
+test('normalizePlayerInput xử lý IGN, UUID có gạch nối và link SkyCrypt/NameMC', () => {
+  assert.equal(normalizePlayerInput('  Refraction  '), 'Refraction');
+  assert.equal(
+    normalizePlayerInput('069a79f4-44e9-4726-a5be-fca90e38aaf5'),
+    '069a79f444e94726a5befca90e38aaf5'
+  );
+  assert.equal(
+    normalizePlayerInput('https://sky.shiiyu.moe/stats/Technoblade/Watermelon'),
+    'Technoblade'
+  );
+  assert.equal(
+    normalizePlayerInput('https://namemc.com/profile/DeathStreeks'),
+    'DeathStreeks'
+  );
+});
+
+test('mapApiRankToPlayerRank ánh xạ đúng cả 6 bậc Rank Hypixel', () => {
+  assert.equal(mapApiRankToPlayerRank(null), 'NON');
+  assert.equal(mapApiRankToPlayerRank('VIP'), 'VIP');
+  assert.equal(mapApiRankToPlayerRank('VIP_PLUS'), 'VIP_PLUS');
+  assert.equal(mapApiRankToPlayerRank('MVP'), 'MVP');
+  assert.equal(mapApiRankToPlayerRank('MVP_PLUS'), 'MVP_PLUS');
+  assert.equal(mapApiRankToPlayerRank('SUPERSTAR'), 'MVP_PLUS_PLUS');
+  assert.equal(mapApiRankToPlayerRank('MVP++'), 'MVP_PLUS_PLUS');
+  assert.equal(mapApiRankToPlayerRank('YOUTUBER'), 'MVP_PLUS_PLUS');
+});

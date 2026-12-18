@@ -11,6 +11,7 @@ import {
   Search,
   Skull,
   Sparkles,
+  Swords,
   UserCheck,
 } from 'lucide-react';
 import { CURATED_MOBS } from '../data/curatedMobsItems';
@@ -57,6 +58,22 @@ interface EncyclopediaViewProps {
 
 const PAGE_SIZE = 36;
 
+const TIER_ORDER: Record<string, number> = {
+  COMMON: 1,
+  UNCOMMON: 2,
+  RARE: 3,
+  EPIC: 4,
+  LEGENDARY: 5,
+  MYTHIC: 6,
+  DIVINE: 7,
+  SPECIAL: 8,
+  VERY_SPECIAL: 9,
+};
+
+const WEAPON_CATS = new Set(['SWORD', 'BOW', 'WAND', 'LONGSWORD', 'GAUNTLET']);
+const ARMOR_CATS = new Set(['HELMET', 'CHESTPLATE', 'LEGGINGS', 'BOOTS']);
+const TOOL_CATS = new Set(['PICKAXE', 'DRILL', 'HOE', 'AXE', 'FISHING_ROD', 'SHEARS', 'SHOVEL']);
+
 export function EncyclopediaView({
   wikiIndex,
   hypixelItems,
@@ -71,6 +88,9 @@ export function EncyclopediaView({
   const [mode, setMode] = useState<'curated-mobs' | 'npcs' | 'fairy-souls' | 'all-items' | 'all-wiki'>('curated-mobs');
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [itemCatFilter, setItemCatFilter] = useState<'ALL' | 'WEAPONS' | 'SWORD' | 'BOW' | 'ARMOR' | 'ACCESSORY' | 'TOOL' | 'MISC'>('ALL');
+  const [itemSourceFilter, setItemSourceFilter] = useState<'ALL' | 'BAZAAR' | 'NPC_SELL' | 'MUSEUM' | 'SOULBOUND' | 'TRADEABLE'>('ALL');
+  const [itemSort, setItemSort] = useState<'default' | 'tierAsc' | 'tierDesc' | 'bzDesc' | 'bzAsc' | 'npcDesc' | 'nameAsc'>('default');
   const [hideCollectedSouls, setHideCollectedSouls] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -148,8 +168,29 @@ export function EncyclopediaView({
 
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return hypixelItems.filter((item) => {
+    const list = hypixelItems.filter((item) => {
       if (categoryFilter !== 'ALL' && item.tier !== categoryFilter) return false;
+
+      const cat = (item.category || '').toUpperCase();
+      if (itemCatFilter === 'WEAPONS' && !WEAPON_CATS.has(cat)) return false;
+      if (itemCatFilter === 'SWORD' && cat !== 'SWORD' && cat !== 'LONGSWORD') return false;
+      if (itemCatFilter === 'BOW' && cat !== 'BOW') return false;
+      if (itemCatFilter === 'ARMOR' && !ARMOR_CATS.has(cat)) return false;
+      if (itemCatFilter === 'ACCESSORY' && cat !== 'ACCESSORY') return false;
+      if (itemCatFilter === 'TOOL' && !TOOL_CATS.has(cat)) return false;
+      if (
+        itemCatFilter === 'MISC' &&
+        (WEAPON_CATS.has(cat) || ARMOR_CATS.has(cat) || TOOL_CATS.has(cat) || cat === 'ACCESSORY')
+      ) {
+        return false;
+      }
+
+      if (itemSourceFilter === 'BAZAAR' && !bazaar[item.id]) return false;
+      if (itemSourceFilter === 'NPC_SELL' && !(item.npc_sell_price && item.npc_sell_price > 0)) return false;
+      if (itemSourceFilter === 'MUSEUM' && !item.museum) return false;
+      if (itemSourceFilter === 'SOULBOUND' && !item.soulbound) return false;
+      if (itemSourceFilter === 'TRADEABLE' && Boolean(item.soulbound)) return false;
+
       if (!q) return true;
       return (
         item.name.toLowerCase().includes(q) ||
@@ -157,7 +198,32 @@ export function EncyclopediaView({
         item.category.toLowerCase().includes(q)
       );
     });
-  }, [hypixelItems, query, categoryFilter]);
+
+    if (itemSort === 'default') return list;
+
+    return [...list].sort((a, b) => {
+      if (itemSort === 'tierAsc') {
+        const diff = (TIER_ORDER[a.tier] || 0) - (TIER_ORDER[b.tier] || 0);
+        return diff !== 0 ? diff : a.name.localeCompare(b.name);
+      }
+      if (itemSort === 'tierDesc') {
+        const diff = (TIER_ORDER[b.tier] || 0) - (TIER_ORDER[a.tier] || 0);
+        return diff !== 0 ? diff : a.name.localeCompare(b.name);
+      }
+      if (itemSort === 'bzDesc') {
+        return (bazaar[b.id]?.buyPrice ?? -1) - (bazaar[a.id]?.buyPrice ?? -1);
+      }
+      if (itemSort === 'bzAsc') {
+        const pa = bazaar[a.id]?.buyPrice ?? Number.MAX_SAFE_INTEGER;
+        const pb = bazaar[b.id]?.buyPrice ?? Number.MAX_SAFE_INTEGER;
+        return pa - pb;
+      }
+      if (itemSort === 'npcDesc') {
+        return (b.npc_sell_price ?? -1) - (a.npc_sell_price ?? -1);
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [hypixelItems, query, categoryFilter, itemCatFilter, itemSourceFilter, itemSort, bazaar]);
 
   const soulAreas = useMemo(() => {
     const counts = new Map<string, number>();
@@ -277,9 +343,27 @@ export function EncyclopediaView({
             </LiquidGlassButton>
             <LiquidGlassButton
               size="sm"
-              variant={mode === 'all-items' ? 'primary' : 'secondary'}
-              active={mode === 'all-items'}
-              onClick={() => switchMode('all-items')}
+              variant={mode === 'all-items' && itemCatFilter === 'WEAPONS' ? 'accent' : 'secondary'}
+              active={mode === 'all-items' && itemCatFilter === 'WEAPONS'}
+              onClick={() => {
+                setMode('all-items');
+                setCategoryFilter('ALL');
+                setItemCatFilter('WEAPONS');
+                setItemSort((prev) => (prev === 'tierAsc' ? 'tierDesc' : 'tierAsc'));
+                setPage(1);
+              }}
+            >
+              <Swords className="h-3.5 w-3.5" />
+              <span>Vũ khí theo cấp độ</span>
+            </LiquidGlassButton>
+            <LiquidGlassButton
+              size="sm"
+              variant={mode === 'all-items' && itemCatFilter !== 'WEAPONS' ? 'primary' : 'secondary'}
+              active={mode === 'all-items' && itemCatFilter !== 'WEAPONS'}
+              onClick={() => {
+                switchMode('all-items');
+                setItemCatFilter('ALL');
+              }}
             >
               <span>Items ({hypixelItems.length})</span>
             </LiquidGlassButton>
@@ -382,6 +466,59 @@ export function EncyclopediaView({
             )}
           </div>
         </div>
+
+        {mode === 'all-items' && (
+          <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-200 pt-3 sm:grid-cols-3 dark:border-white/10">
+            <CustomSelect
+              value={itemCatFilter}
+              onChange={(v) => {
+                setItemCatFilter(v);
+                setPage(1);
+              }}
+              options={[
+                { value: 'ALL', label: 'Mọi loại trang bị / vật phẩm' },
+                { value: 'WEAPONS', label: 'Tất cả Vũ khí (Kiếm / Cung / Wand)' },
+                { value: 'SWORD', label: 'Chỉ Kiếm (Swords)' },
+                { value: 'BOW', label: 'Chỉ Cung (Bows / Shortbows)' },
+                { value: 'ARMOR', label: 'Giáp (Armor)' },
+                { value: 'ACCESSORY', label: 'Phụ kiện (Accessories)' },
+                { value: 'TOOL', label: 'Công cụ (Drill / Hoe / Rod)' },
+                { value: 'MISC', label: 'Nguyên liệu & Khác' },
+              ]}
+            />
+            <CustomSelect
+              value={itemSourceFilter}
+              onChange={(v) => {
+                setItemSourceFilter(v);
+                setPage(1);
+              }}
+              options={[
+                { value: 'ALL', label: 'Mọi nguồn & trạng thái' },
+                { value: 'BAZAAR', label: 'Có bán trên Bazaar' },
+                { value: 'NPC_SELL', label: 'Có giá bán NPC' },
+                { value: 'MUSEUM', label: 'Đóng góp được vào Museum' },
+                { value: 'TRADEABLE', label: 'Giao dịch được (Non-Soulbound)' },
+                { value: 'SOULBOUND', label: 'Đồ Soulbound' },
+              ]}
+            />
+            <CustomSelect
+              value={itemSort}
+              onChange={(v) => {
+                setItemSort(v);
+                setPage(1);
+              }}
+              options={[
+                { value: 'default', label: 'Sắp xếp mặc định' },
+                { value: 'tierAsc', label: 'Cấp độ / Độ hiếm: Thấp → Cao' },
+                { value: 'tierDesc', label: 'Cấp độ / Độ hiếm: Cao → Thấp' },
+                { value: 'bzDesc', label: 'Giá Bazaar: Cao → Thấp' },
+                { value: 'bzAsc', label: 'Giá Bazaar: Thấp → Cao' },
+                { value: 'npcDesc', label: 'Giá bán NPC: Cao → Thấp' },
+                { value: 'nameAsc', label: 'Tên A → Z' },
+              ]}
+            />
+          </div>
+        )}
       </LiquidGlassCard>
 
       {mode === 'curated-mobs' && (

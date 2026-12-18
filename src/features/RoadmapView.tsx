@@ -15,6 +15,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import { RANK_CONFIGS, type PlayerRank } from '../lib/rankConfig';
 import type { SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
 import type { TabId } from '../components/liquid-glass/LiquidGlassNavbar';
@@ -23,6 +24,7 @@ import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer
 interface RoadmapViewProps {
   completedIds: Set<string>;
   assetMap: AssetMap;
+  selectedRank: PlayerRank;
   syncedProfile: SyncedPlayerProfile | null;
   onToggleStep: (id: string) => void;
   onResetProgress: () => void;
@@ -34,6 +36,7 @@ interface RoadmapViewProps {
 export function RoadmapView({
   completedIds,
   assetMap,
+  selectedRank,
   syncedProfile,
   onToggleStep,
   onResetProgress,
@@ -41,8 +44,9 @@ export function RoadmapView({
   onNavigateTab,
   onOpenWiki,
 }: RoadmapViewProps) {
-  const [onlyF2P, setOnlyF2P] = useState(false);
+  const [rankFilter, setRankFilter] = useState<'ALL' | 'F2P' | 'CURRENT_RANK'>('ALL');
   const [hideCompleted, setHideCompleted] = useState(false);
+  const rankCfg = RANK_CONFIGS[selectedRank];
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [query, setQuery] = useState('');
   const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set(['st-1']));
@@ -69,7 +73,8 @@ export function RoadmapView({
       const allInStage = ROADMAP_STEPS.filter((s) => s.stage === stage);
       const doneInStage = allInStage.filter((s) => completedIds.has(s.id)).length;
       const items = allInStage.filter((s) => {
-        if (onlyF2P && !s.f2pPriority) return false;
+        if (rankFilter === 'F2P' && !s.f2pPriority) return false;
+        if (rankFilter === 'CURRENT_RANK' && selectedRank === 'NON' && !s.f2pPriority) return false;
         if (hideCompleted && completedIds.has(s.id)) return false;
         if (
           q &&
@@ -83,7 +88,7 @@ export function RoadmapView({
       });
       return { stage, allCount: allInStage.length, doneCount: doneInStage, items };
     });
-  }, [completedIds, onlyF2P, hideCompleted, stageFilter, query]);
+  }, [completedIds, rankFilter, selectedRank, hideCompleted, stageFilter, query]);
 
   const handleExport = () => {
     const blob = new Blob([JSON.stringify(Array.from(completedIds), null, 2)], {
@@ -163,11 +168,14 @@ export function RoadmapView({
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Roadmap Nâng Cấp 0 → Endgame (F2P)
+              Roadmap Nâng Cấp 0 → Endgame (Mọi Rank)
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
               Mỗi mốc lớn đều có hướng dẫn các bước nhỏ cụ thể • Đã xong {validDoneCount}/
               {ROADMAP_STEPS.length} mốc ({totalPct}%).
+              <span className={`ml-2 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${rankCfg.badgeClass}`}>
+                {rankCfg.label}
+              </span>
               {syncedProfile && (
                 <span className="ml-2 font-semibold text-sky-700 dark:text-sky-300">
                   • {syncedProfile.username}: SkyBlock Lv.{syncedProfile.skyblockLevel}
@@ -182,14 +190,17 @@ export function RoadmapView({
                 <span>Tự đánh dấu theo Profile</span>
               </LiquidGlassButton>
             )}
-            <LiquidGlassButton
-              size="sm"
-              variant={onlyF2P ? 'accent' : 'secondary'}
-              active={onlyF2P}
-              onClick={() => setOnlyF2P((v) => !v)}
-            >
-              <span>Ưu tiên F2P</span>
-            </LiquidGlassButton>
+            <div className="min-w-[165px]">
+              <CustomSelect
+                value={rankFilter}
+                onChange={setRankFilter}
+                options={[
+                  { value: 'ALL', label: 'Mọi lộ trình' },
+                  { value: 'F2P', label: 'Ưu tiên Non-Rank / F2P' },
+                  { value: 'CURRENT_RANK', label: `Tối ưu ${rankCfg.shortLabel}` },
+                ]}
+              />
+            </div>
             <LiquidGlassButton
               size="sm"
               variant={hideCompleted ? 'primary' : 'secondary'}
