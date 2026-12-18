@@ -720,3 +720,42 @@ export const CRAFTING_RECIPES: CraftingRecipe[] = [
     wikiTitle: "Divan's Drill",
   },
 ];
+
+export function resolveRecipeSlotTarget(
+  slot: { label: string; count: number; bazaarId?: string } | null,
+  ingredients: RecipeIngredient[]
+): { title: string; itemId?: string } | null {
+  if (!slot) return null;
+  const label = slot.label.trim();
+  if (!label || /^empty$/i.test(label)) return null;
+
+  if (slot.bazaarId) {
+    const byBz = ingredients.find((i) => i.bazaarId === slot.bazaarId);
+    if (byBz) return { title: byBz.name, itemId: byBz.bazaarId };
+  }
+
+  const lower = label.toLowerCase();
+  const exact = ingredients.find((i) => i.name.toLowerCase() === lower);
+  if (exact) return { title: exact.name, itemId: exact.bazaarId };
+
+  const words = lower.split(/\s+/).filter(Boolean);
+  const allWords = ingredients.find((i) => {
+    const target = i.name.toLowerCase();
+    return words.every((w) => target.includes(w));
+  });
+  if (allWords) return { title: allWords.name, itemId: allWords.bazaarId };
+
+  const acronymMatch = ingredients.find((i) => {
+    const initials = i.name
+      .split(/\s+/)
+      .map((w) => w[0]?.toLowerCase() || '')
+      .join('');
+    return initials === lower;
+  });
+  if (acronymMatch) return { title: acronymMatch.name, itemId: acronymMatch.bazaarId };
+
+  return {
+    title: label.replace(/^Ench\.\s*/i, 'Enchanted '),
+    itemId: slot.bazaarId,
+  };
+}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   CheckCircle2,
+  ChevronRight,
   Circle,
   ExternalLink,
   Flame,
@@ -9,7 +10,7 @@ import {
   Search,
   Swords,
 } from 'lucide-react';
-import { CRAFTING_RECIPES } from '../data/recipes';
+import { CRAFTING_RECIPES, resolveRecipeSlotTarget } from '../data/recipes';
 import { GEAR_BRANCHES, GEAR_ROADMAP, type GearBranch } from '../data/gearRoadmap';
 import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
 import { RANK_CONFIGS, type PlayerRank } from '../lib/rankConfig';
@@ -455,36 +456,51 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
                   Lưới Crafting Table 3×3
                 </div>
                 <div className="grid grid-cols-3 gap-2 rounded-2xl border border-slate-200 bg-slate-100 p-3 dark:border-white/15 dark:bg-black/40">
-                  {selected.grid.map((slot, idx) => (
-                    <div
-                      key={idx}
-                      className={`flex aspect-square flex-col items-center justify-center rounded-xl border p-1.5 text-center ${
-                        slot
-                          ? 'border-sky-300 bg-white text-slate-900 dark:border-sky-400/35 dark:bg-sky-500/10 dark:text-white'
-                          : 'border-slate-200/70 bg-slate-50 text-slate-400 dark:border-white/5 dark:bg-white/[0.02] dark:text-zinc-600'
-                      }`}
-                    >
-                      {slot ? (
-                        <>
-                          <WikiAssetIcon
-                            assetMap={assetMap}
-                            name={slot.label}
-                            size="sm"
-                            rounded="md"
-                            className="border-0 bg-transparent p-0"
-                          />
-                          <span className="mt-0.5 line-clamp-1 text-[10px] font-medium leading-tight">
-                            {slot.label}
-                          </span>
-                          <span className="font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                            ×{slot.count}
-                          </span>
-                        </>
-                      ) : (
-                        <span className="text-[10px]">—</span>
-                      )}
-                    </div>
-                  ))}
+                  {selected.grid.map((slot, idx) => {
+                    const slotTarget = resolveRecipeSlotTarget(slot, selected.ingredients);
+                    const slotContent = slot ? (
+                      <>
+                        <WikiAssetIcon
+                          assetMap={assetMap}
+                          name={slot.label}
+                          size="sm"
+                          rounded="md"
+                          className="border-0 bg-transparent p-0"
+                        />
+                        <span className="mt-0.5 line-clamp-1 text-[10px] font-medium leading-tight">
+                          {slot.label}
+                        </span>
+                        <span className="font-mono text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                          ×{slot.count}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-[10px]">—</span>
+                    );
+
+                    if (slotTarget) {
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => onOpenWiki(slotTarget)}
+                          title={`Xem cách kiếm ${slotTarget.title}`}
+                          className="flex aspect-square flex-col items-center justify-center rounded-xl border border-sky-300 bg-white p-1.5 text-center text-slate-900 transition-colors hover:border-sky-500 hover:bg-sky-50/70 dark:border-sky-400/35 dark:bg-sky-500/10 dark:text-white dark:hover:border-sky-300/60 dark:hover:bg-sky-500/20 cursor-pointer"
+                        >
+                          {slotContent}
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={idx}
+                        className="flex aspect-square flex-col items-center justify-center rounded-xl border border-slate-200/70 bg-slate-50 p-1.5 text-center text-slate-400 dark:border-white/5 dark:bg-white/[0.02] dark:text-zinc-600"
+                      >
+                        {slotContent}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ) : (
@@ -503,8 +519,11 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
 
             <div className="space-y-4">
               <div>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  Tổng nguyên liệu cần gom
+                <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  <span>Tổng nguyên liệu cần gom</span>
+                  <span className="text-[10px] font-normal normal-case tracking-normal text-sky-700 dark:text-sky-300">
+                    Nhấn vào vật phẩm để xem nơi kiếm
+                  </span>
                 </div>
                 <div className="space-y-2">
                   {selected.ingredients.map((ing) => {
@@ -513,9 +532,12 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
                         ? bazaar[ing.bazaarId].buyPrice * ing.count
                         : null;
                     return (
-                      <div
+                      <button
                         key={ing.name}
-                        className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
+                        type="button"
+                        onClick={() => onOpenWiki({ title: ing.name, itemId: ing.bazaarId })}
+                        title={`Xem chi tiết nơi kiếm ${ing.name}`}
+                        className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-left text-sm transition-colors hover:border-sky-400 hover:bg-sky-50/70 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-sky-400/40 dark:hover:bg-sky-500/10 cursor-pointer"
                       >
                         <span className="flex items-center gap-2 text-slate-900 dark:text-white">
                           <WikiAssetIcon assetMap={assetMap} name={ing.name} size="xs" rounded="md" />
@@ -524,10 +546,11 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
                             {ing.name}
                           </span>
                         </span>
-                        <span className="font-mono text-xs text-amber-700 dark:text-amber-300">
-                          {price != null ? `${formatCoins(price)} coins` : 'Tự farm / AH'}
+                        <span className="flex items-center gap-1.5 font-mono text-xs text-amber-700 dark:text-amber-300">
+                          <span>{price != null ? `${formatCoins(price)} coins` : 'Tự farm / AH'}</span>
+                          <ChevronRight className="h-3.5 w-3.5 text-slate-400 dark:text-zinc-500" />
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>

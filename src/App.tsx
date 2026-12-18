@@ -491,6 +491,7 @@ export function App() {
         target={wikiTarget}
         bazaar={bazaar}
         onClose={() => setWikiTarget(null)}
+        onSelectTarget={setWikiTarget}
       />
     </div>
   );

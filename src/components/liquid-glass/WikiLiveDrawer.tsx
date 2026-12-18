@@ -24,9 +24,10 @@ interface WikiLiveDrawerProps {
   target: WikiDrawerTarget | null;
   bazaar: Record<string, BazaarProduct>;
   onClose: () => void;
+  onSelectTarget?: (target: WikiDrawerTarget) => void;
 }
 
-export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps) {
+export function WikiLiveDrawer({ target, bazaar, onClose, onSelectTarget }: WikiLiveDrawerProps) {
   const [loading, setLoading] = useState(false);
   const [summary, setSummary] = useState<WikiSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -242,28 +243,6 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
                 )}
               </div>
 
-              {matchedRecipe && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-400/25 dark:bg-amber-500/10">
-                  <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                    <Hammer className="h-3.5 w-3.5" /> Công thức chế tạo nhanh ({matchedRecipe.station})
-                  </div>
-                  <div className="text-xs text-slate-700 dark:text-zinc-200">
-                    <strong>Yêu cầu:</strong> {matchedRecipe.collectionReq}
-                    {matchedRecipe.forgeTime ? ` • Thời gian đúc: ${matchedRecipe.forgeTime}` : ''}
-                  </div>
-                  <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-200">
-                    {matchedRecipe.ingredients.map((ing) => (
-                      <li key={ing.name}>
-                        • <span className="font-mono font-semibold">{ing.count}×</span> {ing.name}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-200">
-                    💡 {matchedRecipe.f2pNote}
-                  </p>
-                </div>
-              )}
-
               {summary && (
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-400/25 dark:bg-emerald-500/[0.08]">
                   <div className="mb-2.5 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">
@@ -276,6 +255,42 @@ export function WikiLiveDrawer({ target, bazaar, onClose }: WikiLiveDrawerProps)
                       Trang Wiki này không có bảng Obtaining riêng. Hãy mở trang gốc bên dưới để xem chi tiết nguồn rơi / cửa hàng.
                     </p>
                   )}
+                </div>
+              )}
+
+              {matchedRecipe && (
+                <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-4 dark:border-amber-400/25 dark:bg-amber-500/10">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                    <Hammer className="h-3.5 w-3.5" /> Công thức chế tạo nhanh ({matchedRecipe.station})
+                  </div>
+                  <div className="text-xs text-slate-700 dark:text-zinc-200">
+                    <strong>Yêu cầu:</strong> {matchedRecipe.collectionReq}
+                    {matchedRecipe.forgeTime ? ` • Thời gian đúc: ${matchedRecipe.forgeTime}` : ''}
+                  </div>
+                  <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-200">
+                    {matchedRecipe.ingredients.map((ing) => (
+                      <li key={ing.name}>
+                        {onSelectTarget ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectTarget({ title: ing.name, itemId: ing.bazaarId })}
+                            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-left hover:bg-amber-200/60 hover:text-amber-900 dark:hover:bg-amber-400/20 dark:hover:text-amber-200 cursor-pointer"
+                          >
+                            <span>•</span>
+                            <span className="font-mono font-semibold">{ing.count}×</span>
+                            <span className="underline decoration-amber-500/40 underline-offset-2">{ing.name}</span>
+                          </button>
+                        ) : (
+                          <span>
+                            • <span className="font-mono font-semibold">{ing.count}×</span> {ing.name}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-200">
+                    💡 {matchedRecipe.f2pNote}
+                  </p>
                 </div>
               )}
 
