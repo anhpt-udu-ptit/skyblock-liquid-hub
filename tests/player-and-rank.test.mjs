@@ -17,6 +17,11 @@ test('normalizePlayerInput xử lý IGN, UUID có gạch nối và link SkyCrypt
     normalizePlayerInput('https://namemc.com/profile/DeathStreeks'),
     'DeathStreeks'
   );
+  assert.equal(
+    normalizePlayerInput('https://eliteskyblock.com/@Refraction/Apple'),
+    'Refraction'
+  );
+  assert.equal(normalizePlayerInput('@Technoblade'), 'Technoblade');
 });
 
 test('mapApiRankToPlayerRank ánh xạ đúng cả 6 bậc Rank Hypixel', () => {

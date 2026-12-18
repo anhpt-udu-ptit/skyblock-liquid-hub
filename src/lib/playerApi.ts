@@ -116,13 +116,15 @@ async function parseJsonSafe(res: Response, contextLabel: string): Promise<any> 
 
 export function normalizePlayerInput(raw: string): string {
   let clean = raw.trim();
-  // Hỗ trợ dán URL SkyCrypt hoặc NameMC
+  // Hỗ trợ dán URL EliteSkyblock, SkyCrypt hoặc NameMC
+  const eliteMatch = clean.match(/eliteskyblock\.com\/@([^/?#]+)/i);
+  if (eliteMatch?.[1]) clean = eliteMatch[1];
   const skycryptMatch = clean.match(/sky\.shiiyu\.moe\/stats\/([^/?#]+)/i);
   if (skycryptMatch?.[1]) clean = skycryptMatch[1];
   const namemcMatch = clean.match(/namemc\.com\/profile\/([^/?#]+)/i);
   if (namemcMatch?.[1]) clean = namemcMatch[1];
 
-  clean = clean.trim();
+  clean = clean.trim().replace(/^@+/, '');
   // EliteSkyblock API chỉ nhận UUID 32 ký tự không có dấu '-'
   if (/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(clean)) {
     return clean.replace(/-/g, '');
@@ -153,6 +155,12 @@ export async function fetchPlayerAccount(username: string): Promise<PlayerAccoun
   if (!clean) throw new Error('Vui lòng nhập Minecraft Username (IGN) hoặc UUID');
 
   let res = await fetch(`/api/elite/account/${encodeURIComponent(clean)}`);
+  if (res.status === 404 && !(res.headers.get('content-type') || '').toLowerCase().includes('json')) {
+    throw new Error(
+      'Không kết nối được API proxy (/api/elite). Hãy tải lại trang sau khi deploy hoặc chạy bằng npm run dev.'
+    );
+  }
+
   let resolvedFromMojang: { rawId: string; username: string } | null = null;
 
   if (res.status === 404) {
@@ -204,12 +212,14 @@ export async function fetchPlayerProfile(
   account: PlayerAccount,
   profileId?: string
 ): Promise<SyncedPlayerProfile> {
-  const targetProfile = profileId || 'selected';
+  const targetProfile = profileId || account.profiles[0]?.profileId || 'selected';
   let res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(targetProfile)}`);
 
-  if (!res.ok && res.status === 404 && !profileId && account.profiles.length > 0) {
-    const fallbackId = account.profiles[0].profileId;
-    res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(fallbackId)}`);
+  if (!res.ok && res.status === 404 && !profileId) {
+    const fallbackId = targetProfile !== 'selected' ? 'selected' : account.profiles[0]?.profileId;
+    if (fallbackId && fallbackId !== targetProfile) {
+      res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(fallbackId)}`);
+    }
   }
 
   if (!res.ok) {

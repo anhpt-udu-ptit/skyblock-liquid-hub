@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import handler, { resolveEliteTarget } from '../api/elite/[...path].js';
+import handler, { resolveEliteTarget } from '../api/elite-proxy.js';
+import legacyHandler, { resolveEliteTarget as legacyResolve } from '../api/elite/[...path].js';
 
 function createMockRes() {
   return {
@@ -159,6 +160,52 @@ test('fallback trích xuất path từ req.url khi req.query rỗng', async () =
     await handler({ method: 'GET', query: {}, url: '/api/elite/account/Technoblade' }, res);
     assert.equal(res.statusCode, 200);
     assert.equal(requestedUrl, 'https://api.eliteskyblock.com/account/Technoblade');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('trích xuất path từ query param ?path= sau rewrite của Vercel', async () => {
+  const origFetch = globalThis.fetch;
+  let requestedUrl = '';
+  globalThis.fetch = async (url) => {
+    requestedUrl = url;
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => '{"id":"28667672039044989b0019b14a2c34d6","name":"Refraction"}',
+    };
+  };
+  try {
+    const res = createMockRes();
+    await handler({ method: 'GET', query: {}, url: '/api/elite-proxy?path=account/Refraction' }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(requestedUrl, 'https://api.eliteskyblock.com/account/Refraction');
+    assert.equal(legacyHandler, handler);
+    assert.equal(legacyResolve, resolveEliteTarget);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('upstream trả 404 body rỗng không có content-type giữ nguyên 404 JSON', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 404,
+    headers: new Headers(),
+    text: async () => '',
+  });
+  try {
+    const res = createMockRes();
+    await handler(
+      { method: 'GET', query: { path: ['profile', '28661693106640269732828749573873', 'selected'] } },
+      res
+    );
+    assert.equal(res.statusCode, 404);
+    assert.equal(res.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(res.body, { error: 'Upstream returned HTTP 404' });
   } finally {
     globalThis.fetch = origFetch;
   }

@@ -11,6 +11,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/elite/(.*)",
+      "destination": "/api/elite-proxy?path=$1"
+    },
+    {
       "source": "/((?!api/|assets/|data/|favicon\\.ico).*)",
       "destination": "/index.html"
     }
