@@ -5,6 +5,8 @@ import {
   Coins,
   Cookie,
   Cpu,
+  ExternalLink,
+  Fish,
   HelpCircle,
   RefreshCw,
   Search,
@@ -14,6 +16,20 @@ import {
 } from 'lucide-react';
 import { formatCoins, type BazaarProduct, type LiveItemMeta } from '../lib/hypixelApi';
 import { computeBazaarFlips, parseBudgetInput } from '../lib/bazaarFlip';
+import {
+  ARMOR_REFORGES,
+  computeFishingStats,
+  DEFAULT_FISHING_CONFIG,
+  FISHING_ARMORS,
+  FISHING_BAITS,
+  FISHING_EQUIPMENTS,
+  FISHING_PETS,
+  FISHING_RODS,
+  ROD_PART_PRESETS,
+  ROD_REFORGES,
+  type FishingConfig,
+  type FishingEnv,
+} from '../lib/fishingOptimizer';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -127,7 +143,9 @@ export function CalculatorsView({
   syncedProfile,
   onOpenWiki,
 }: CalculatorsViewProps) {
-  const [subTab, setSubTab] = useState<'flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp'>('flip');
+  const [subTab, setSubTab] = useState<'flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp' | 'fishing'>('flip');
+  const [fishingCfg, setFishingCfg] = useState<FishingConfig>(DEFAULT_FISHING_CONFIG);
+  const fishingStats = useMemo(() => computeFishingStats(fishingCfg), [fishingCfg]);
 
   // 1. Bazaar Flipper
   const [budget, setBudget] = useState<number>(1_000_000);
@@ -326,10 +344,10 @@ export function CalculatorsView({
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Bộ Công Cụ Tính Toán SkyBlock (6 Máy Tính)
+              Bộ Công Cụ Tính Toán SkyBlock (7 Máy Tính)
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
-              Tính lãi Bazaar Flip, Cookie ROI, Minion, Magical Power, Sát Thương và Thời gian cày Skill XP.
+              Tính lãi Bazaar Flip, Cookie ROI, Minion, Magical Power, Sát Thương, Skill XP và tối ưu Fishing Speed / SCC.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -340,6 +358,7 @@ export function CalculatorsView({
               { id: 'mp', label: 'Magical Power', icon: Sparkles },
               { id: 'damage', label: 'Sát Thương', icon: Swords },
               { id: 'skillxp', label: 'Skill XP', icon: Award },
+              { id: 'fishing', label: 'Fishing Meta', icon: Fish },
             ].map((t) => {
               const Icon = t.icon;
               return (
@@ -1064,6 +1083,310 @@ export function CalculatorsView({
             </div>
           </div>
         </LiquidGlassCard>
+      )}
+      {subTab === 'fishing' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <LiquidGlassCard className="p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
+                <span>Fishing Speed</span>
+                {fishingStats.fsOverflow > 0 && (
+                  <LiquidGlassBadge label={`Dư +${fishingStats.fsOverflow}`} tone="EPIC" />
+                )}
+              </div>
+              <div className="font-mono text-2xl font-bold text-sky-700 dark:text-sky-300">
+                {fishingStats.effectiveFs} <span className="text-sm font-normal text-slate-500 dark:text-zinc-400">/ {fishingStats.fsCap}</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-sky-500 transition-all"
+                  style={{ width: `${Math.min(100, (fishingStats.effectiveFs / fishingStats.fsCap) * 100)}%` }}
+                />
+              </div>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-4 space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
+                <span>Sea Creature Chance</span>
+                {fishingStats.sccOverflow > 0 && (
+                  <LiquidGlassBadge label={`Dư +${fishingStats.sccOverflow}%`} tone="LEGENDARY" />
+                )}
+              </div>
+              <div className="font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+                {fishingStats.effectiveScc}% <span className="text-sm font-normal text-slate-500 dark:text-zinc-400">/ 100%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  style={{ width: `${Math.min(100, fishingStats.effectiveScc)}%` }}
+                />
+              </div>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-4 space-y-1">
+              <div className="text-xs text-slate-500 dark:text-zinc-400">Double Hook Chance (ước tính)</div>
+              <div className="font-mono text-2xl font-bold text-amber-600 dark:text-amber-300">
+                {fishingStats.doubleHookChance}%
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400">Cộng từ cần, giáp, Rod Parts &amp; mồi</div>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-4 space-y-1">
+              <div className="text-xs text-slate-500 dark:text-zinc-400">Fishing Wisdom (ước tính)</div>
+              <div className="font-mono text-2xl font-bold text-violet-700 dark:text-violet-300">
+                +{fishingStats.fishingWisdom}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                {fishingCfg.marinaActive ? 'Đã cộng +50 từ Marina' : 'Chưa tính Expertise / Chumcap'}
+              </div>
+            </LiquidGlassCard>
+          </div>
+
+          <LiquidGlassCard className="p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Cấu Hình Tối Ưu Fishing Speed &amp; SCC
+              </h2>
+              <span className="text-xs text-slate-500 dark:text-zinc-400">
+                Thứ tự ưu tiên: 100% SCC → Cap FS ({fishingCfg.env === 'lava' ? '350 Lava' : '300 Nước'}) → Double Hook / Wisdom
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Môi trường câu</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.env}
+                  options={[
+                    { value: 'water', label: 'Nước thường / Backwater Bayou (Cap 300 FS)' },
+                    { value: 'lava', label: 'Lava — Crimson Isle (Cap 350 FS)' },
+                  ]}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, env: v as FishingEnv }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Cần câu (Rod)</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.rodId}
+                  options={FISHING_RODS.map((r) => ({ value: r.id, label: r.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, rodId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Reforge cần câu</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.rodReforgeId}
+                  options={ROD_REFORGES.map((r) => ({ value: r.id, label: r.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, rodReforgeId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Rod Parts (NPC Roddy — Bayou)</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.partPresetId}
+                  options={ROD_PART_PRESETS.map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, partPresetId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Bộ giáp (Armor)</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.armorId}
+                  options={FISHING_ARMORS.map((a) => ({ value: a.id, label: a.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, armorId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Reforge giáp</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.armorReforgeId}
+                  options={ARMOR_REFORGES.map((r) => ({ value: r.id, label: r.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, armorReforgeId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Equipment (4 món)</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.equipmentId}
+                  options={FISHING_EQUIPMENTS.map((e) => ({ value: e.id, label: e.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, equipmentId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Pet chính</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.petId}
+                  options={FISHING_PETS.map((p) => ({ value: p.id, label: p.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, petId: String(v) }))}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Mồi câu (Bait)</label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fishingCfg.baitId}
+                  options={FISHING_BAITS.map((b) => ({ value: b.id, label: b.name }))}
+                  onChange={(v) => setFishingCfg((c) => ({ ...c, baitId: String(v) }))}
+                />
+              </div>
+            </div>
+
+            {fishingCfg.petId === 'dolphin' && (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900 dark:border-sky-400/25 dark:bg-sky-500/10 dark:text-sky-100">
+                <span className="font-semibold">Số người chơi gần bạn (Dolphin, 0–5):</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={5}
+                  value={fishingCfg.nearbyPlayers}
+                  onChange={(e) => setFishingCfg((c) => ({ ...c, nearbyPlayers: Number(e.target.value) }))}
+                  className="w-36 accent-sky-600"
+                />
+                <span className="font-mono font-bold">
+                  {fishingCfg.nearbyPlayers} người (+{fishingCfg.nearbyPlayers * 5}% FS)
+                </span>
+              </div>
+            )}
+
+            {fishingCfg.petId === 'ammonite' && (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-100">
+                <span className="font-semibold">Tổng Mining + Fishing Level (Ammonite):</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={110}
+                  value={fishingCfg.ammoniteCombinedLv}
+                  onChange={(e) => setFishingCfg((c) => ({ ...c, ammoniteCombinedLv: Number(e.target.value) }))}
+                  className="w-40 accent-amber-600"
+                />
+                <span className="font-mono font-bold">
+                  Lv.{fishingCfg.ammoniteCombinedLv} (+{Math.round(fishingCfg.ammoniteCombinedLv * 0.5)} FS / +{Math.round(fishingCfg.ammoniteCombinedLv * 0.14)}% SCC)
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              {[
+                { key: 'inHotspot' as const, label: 'Đang câu trong vòng Hotspot (Bayou)' },
+                { key: 'marinaActive' as const, label: 'Sự kiện Marina (+15 SCC, +50 Wisdom)' },
+                { key: 'buffsActive' as const, label: 'God Pot + Cookie + Mixin + Cake' },
+                { key: 'washedUpSouvenir' as const, label: 'Pet Item: Washed-up Souvenir (+5 SCC)' },
+              ].map((t) => {
+                const active = fishingCfg[t.key];
+                return (
+                  <button
+                    key={t.key}
+                    type="button"
+                    onClick={() => setFishingCfg((c) => ({ ...c, [t.key]: !c[t.key] }))}
+                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'border-sky-500 bg-sky-600 text-white dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+                    }`}
+                  >
+                    {active ? '✓ ' : ''}{t.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 space-y-1.5 dark:border-emerald-400/25 dark:bg-emerald-500/10">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-200">
+                Gợi ý tối ưu tự động
+              </div>
+              <ul className="list-disc space-y-1 pl-4 text-xs text-emerald-900 dark:text-emerald-100">
+                {fishingStats.recommendations.map((rec, i) => (
+                  <li key={i}>{rec}</li>
+                ))}
+              </ul>
+            </div>
+          </LiquidGlassCard>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <LiquidGlassCard className="p-4 space-y-2">
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                Backwater Bayou &amp; Hotspots
+              </h3>
+              <ul className="list-disc space-y-1 pl-4 text-xs text-slate-600 dark:text-zinc-300">
+                <li>Ném phao <strong>trúng vòng gợn sóng Hotspot</strong> mới nhận buff FS / SCC / Double Hook.</li>
+                <li>Gặp <strong>NPC Roddy</strong> gắn <em>Hotspot Hook + Hotspot Sinker + Speedy/Titan Line</em>.</li>
+                <li>Đứng bờ cao / hồ sâu để kéo Sea Creature gọn, dọn nhanh bằng AOE (Fire Veil Wand / Hyperion).</li>
+              </ul>
+              <button
+                type="button"
+                onClick={() => onOpenWiki({ title: 'Backwater Bayou' })}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+              >
+                <span>Mở Wiki Backwater Bayou</span>
+                <ExternalLink className="h-3 w-3" />
+              </button>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-4 space-y-2">
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                Sự Kiện Marina (Fishing Festival)
+              </h3>
+              <ul className="list-disc space-y-1 pl-4 text-xs text-slate-600 dark:text-zinc-300">
+                <li>Marina cộng sẵn <strong>+15 SCC</strong> và <strong>+50 Fishing Wisdom</strong>.</li>
+                <li>Tránh dư trên 100% SCC: đổi từ <em>Spiked Bait → Shark Bait / Fish Bait</em>.</li>
+                <li>Mặc <strong>Shark Scale / Magma Lord</strong> kèm <strong>Bobbin&apos; Time</strong> ở lobby đông.</li>
+              </ul>
+              <button
+                type="button"
+                onClick={() => onOpenWiki({ title: 'Fishing Festival' })}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+              >
+                <span>Mở Wiki Fishing Festival</span>
+                <ExternalLink className="h-3 w-3" />
+              </button>
+            </LiquidGlassCard>
+
+            <LiquidGlassCard className="p-4 space-y-2">
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                Combo Autopet Rules &amp; Pet Meta
+              </h3>
+              <ul className="list-disc space-y-1 pl-4 text-xs text-slate-600 dark:text-zinc-300">
+                <li><strong>On Cast Rod</strong> → <em>Flying Fish</em> (thuần FS), <em>Ammonite</em> (SCC + FS) hoặc <em>Dolphin</em> (đông người).</li>
+                <li><strong>On Enter Combat</strong> → <em>Squid</em> (+30% Wisdom) hoặc <em>Megalodon</em> (Shark Festival).</li>
+                <li>Phụ kiện nên có: Fish Affinity Talisman, Chumming Talisman, Agarimoo Artifact.</li>
+              </ul>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => onOpenWiki({ title: 'Flying Fish Pet' })}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+                >
+                  <span>Flying Fish</span>
+                  <ExternalLink className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenWiki({ title: 'Ammonite Pet' })}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+                >
+                  <span>Ammonite</span>
+                  <ExternalLink className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenWiki({ title: 'Dolphin Pet' })}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+                >
+                  <span>Dolphin</span>
+                  <ExternalLink className="h-3 w-3" />
+                </button>
+              </div>
+            </LiquidGlassCard>
+          </div>
+        </div>
       )}
     </div>
   );
