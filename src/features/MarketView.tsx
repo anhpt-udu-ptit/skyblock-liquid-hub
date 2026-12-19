@@ -5,7 +5,9 @@ import {
   formatCoins,
   type AuctionItem,
   type BazaarProduct,
+  type LiveItemMeta,
 } from '../lib/hypixelApi';
+import { formatBazaarDisplayName, isActiveBazaarProduct } from '../lib/bazaarFlip';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -16,6 +18,8 @@ import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer
 
 interface MarketViewProps {
   bazaar: Record<string, BazaarProduct>;
+  bazaarUpdatedAt?: number | null;
+  liveItems?: Map<string, LiveItemMeta>;
   assetMap: AssetMap;
   onRefreshBazaar: () => Promise<void>;
   onOpenWiki: (target: WikiDrawerTarget) => void;
@@ -34,7 +38,14 @@ const F2P_WATCHLIST = [
   'CATALYST',
 ];
 
-export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: MarketViewProps) {
+export function MarketView({
+  bazaar,
+  bazaarUpdatedAt,
+  liveItems,
+  assetMap,
+  onRefreshBazaar,
+  onOpenWiki,
+}: MarketViewProps) {
   const [tab, setTab] = useState<'bazaar' | 'ah'>('bazaar');
   const [query, setQuery] = useState('');
   const [onlyWatchlist, setOnlyWatchlist] = useState(false);
@@ -49,13 +60,23 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
   const [ahLoading, setAhLoading] = useState(false);
   const [ahError, setAhError] = useState<string | null>(null);
 
+  const activeBzCount = useMemo(
+    () => Object.values(bazaar).filter((p) => isActiveBazaarProduct(p, liveItems)).length,
+    [bazaar, liveItems]
+  );
+
   const bzList = useMemo(() => {
     const q = query.trim().toLowerCase();
     return Object.values(bazaar)
+      .filter((p) => isActiveBazaarProduct(p, liveItems))
+      .map((p) => ({
+        ...p,
+        displayName: formatBazaarDisplayName(p.id, liveItems),
+      }))
       .filter((p) => {
         if (onlyWatchlist && !F2P_WATCHLIST.includes(p.id)) return false;
         if (!q) return true;
-        return p.id.toLowerCase().includes(q);
+        return p.displayName.toLowerCase().includes(q) || p.id.toLowerCase().includes(q);
       })
       .sort((a, b) => {
         if (bzSort === 'margin') return b.margin - a.margin;
@@ -64,7 +85,7 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
         return b.buyVolume - a.buyVolume;
       })
       .slice(0, 60);
-  }, [bazaar, query, onlyWatchlist, bzSort]);
+  }, [bazaar, liveItems, query, onlyWatchlist, bzSort]);
 
   const filteredAh = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -128,7 +149,11 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
               Thị Trường Hypixel Live (Bazaar & Auction House)
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
-              Dữ liệu kéo trực tiếp từ Hypixel Public API v2 theo thời gian thực.
+              Dữ liệu kéo trực tiếp từ Hypixel Public API v2 •{' '}
+              <strong className="text-slate-900 dark:text-white">{activeBzCount}</strong> sản phẩm đang hoạt động
+              {bazaarUpdatedAt
+                ? ` • Cập nhật ${new Date(bazaarUpdatedAt).toLocaleTimeString('vi-VN', { hour12: false })}`
+                : ''}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -307,21 +332,26 @@ export function MarketView({ bazaar, assetMap, onRefreshBazaar, onOpenWiki }: Ma
                         key={p.id}
                         onClick={() =>
                           onOpenWiki({
-                            title: p.id.replace(/_/g, ' '),
+                            title: p.displayName,
                             itemId: p.id,
                           })
                         }
                         className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                       >
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                        <td className="px-4 py-3 text-xs font-semibold text-slate-900 dark:text-white">
                           <div className="flex items-center gap-2.5">
                             <WikiAssetIcon
                               assetMap={assetMap}
-                              name={p.id.replace(/_/g, ' ')}
+                              name={p.displayName}
                               size="xs"
                               rounded="md"
                             />
-                            <span>{p.id}</span>
+                            <div className="min-w-0">
+                              <div className="truncate">{p.displayName}</div>
+                              <div className="truncate font-mono text-[10px] font-normal text-slate-400 dark:text-zinc-500">
+                                {p.id}
+                              </div>
+                            </div>
                           </div>
                         </td>
                         <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">

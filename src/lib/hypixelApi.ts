@@ -7,6 +7,22 @@ export interface BazaarProduct {
   buyOrders: number;
   sellOrders: number;
   margin: number;
+  topSellOffer: number;
+  topBuyOrder: number;
+  buyMovingWeek: number;
+  sellMovingWeek: number;
+  buySummaryCount: number;
+  sellSummaryCount: number;
+  lastUpdated: number;
+}
+
+export interface LiveItemMeta {
+  id: string;
+  name: string;
+  tier?: string;
+  soulbound?: string | null;
+  unobtainable?: boolean;
+  npcSellPrice?: number | null;
 }
 
 export interface ElectionData {
@@ -62,10 +78,11 @@ export function formatCoins(value: number | null | undefined): string {
 }
 
 let bazaarCache: { data: Record<string, BazaarProduct>; ts: number } | null = null;
+let liveItemsCache: { data: Map<string, LiveItemMeta>; ts: number } | null = null;
 let electionCache: { data: ElectionData; ts: number } | null = null;
 
 export async function fetchBazaar(force = false): Promise<Record<string, BazaarProduct>> {
-  if (!force && bazaarCache && Date.now() - bazaarCache.ts < 60_000) {
+  if (!force && bazaarCache && Date.now() - bazaarCache.ts < 15_000) {
     return bazaarCache.data;
   }
 
@@ -74,10 +91,13 @@ export async function fetchBazaar(force = false): Promise<Record<string, BazaarP
   const json = await res.json();
   if (!json?.success || !json.products) throw new Error('Dữ liệu Bazaar không hợp lệ');
 
+  const lastUpdated = Number(json.lastUpdated || Date.now());
   const mapped: Record<string, BazaarProduct> = {};
   for (const [id, prod] of Object.entries<any>(json.products)) {
     const qs = prod.quick_status;
     if (!qs) continue;
+    const buySummary = Array.isArray(prod.buy_summary) ? prod.buy_summary : [];
+    const sellSummary = Array.isArray(prod.sell_summary) ? prod.sell_summary : [];
     const buyPrice = Number(qs.buyPrice || 0);
     const sellPrice = Number(qs.sellPrice || 0);
     mapped[id] = {
@@ -89,11 +109,47 @@ export async function fetchBazaar(force = false): Promise<Record<string, BazaarP
       buyOrders: Number(qs.buyOrders || 0),
       sellOrders: Number(qs.sellOrders || 0),
       margin: buyPrice - sellPrice,
+      topSellOffer: buySummary.length > 0 ? Number(buySummary[0].pricePerUnit || 0) : buyPrice,
+      topBuyOrder: sellSummary.length > 0 ? Number(sellSummary[0].pricePerUnit || 0) : sellPrice,
+      buyMovingWeek: Number(qs.buyMovingWeek || 0),
+      sellMovingWeek: Number(qs.sellMovingWeek || 0),
+      buySummaryCount: buySummary.length,
+      sellSummaryCount: sellSummary.length,
+      lastUpdated,
     };
   }
 
   bazaarCache = { data: mapped, ts: Date.now() };
   return mapped;
+}
+
+export async function fetchLiveItemRegistry(force = false): Promise<Map<string, LiveItemMeta>> {
+  if (!force && liveItemsCache && Date.now() - liveItemsCache.ts < 900_000) {
+    return liveItemsCache.data;
+  }
+
+  const res = await fetch('https://api.hypixel.net/v2/resources/skyblock/items');
+  if (!res.ok) throw new Error(`Hypixel Items API lỗi HTTP ${res.status}`);
+  const json = await res.json();
+  if (!json?.success || !Array.isArray(json.items)) {
+    throw new Error('Dữ liệu danh mục vật phẩm Hypixel không hợp lệ');
+  }
+
+  const map = new Map<string, LiveItemMeta>();
+  for (const item of json.items) {
+    if (!item?.id) continue;
+    map.set(item.id, {
+      id: item.id,
+      name: stripMcFormatting(item.name || item.id),
+      tier: item.tier || undefined,
+      soulbound: item.soulbound ?? null,
+      unobtainable: Boolean(item.unobtainable),
+      npcSellPrice: typeof item.npc_sell_price === 'number' ? item.npc_sell_price : null,
+    });
+  }
+
+  liveItemsCache = { data: map, ts: Date.now() };
+  return map;
 }
 
 export async function fetchElection(force = false): Promise<ElectionData> {

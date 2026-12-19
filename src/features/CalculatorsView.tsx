@@ -1,15 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Coins,
   Cookie,
   Cpu,
   HelpCircle,
+  RefreshCw,
+  Search,
   Sparkles,
   Swords,
   TrendingUp,
 } from 'lucide-react';
-import { formatCoins, type BazaarProduct } from '../lib/hypixelApi';
+import { formatCoins, type BazaarProduct, type LiveItemMeta } from '../lib/hypixelApi';
+import { computeBazaarFlips } from '../lib/bazaarFlip';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -21,6 +25,9 @@ import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer
 
 interface CalculatorsViewProps {
   bazaar: Record<string, BazaarProduct>;
+  bazaarUpdatedAt: number | null;
+  liveItems: Map<string, LiveItemMeta>;
+  onRefreshBazaar: () => Promise<void>;
   assetMap: AssetMap;
   syncedProfile: SyncedPlayerProfile | null;
   onOpenWiki: (target: WikiDrawerTarget) => void;
@@ -113,6 +120,9 @@ function getXpForLevel(lv: number): number {
 
 export function CalculatorsView({
   bazaar,
+  bazaarUpdatedAt,
+  liveItems,
+  onRefreshBazaar,
   assetMap,
   syncedProfile,
   onOpenWiki,
@@ -121,8 +131,30 @@ export function CalculatorsView({
 
   // 1. Bazaar Flipper
   const [budget, setBudget] = useState<number>(1_000_000);
-  const [minVolume, setMinVolume] = useState<number>(50_000);
-  const [flipSort, setFlipSort] = useState<'profit' | 'roi' | 'volume'>('profit');
+  const [minWeeklyVolume, setMinWeeklyVolume] = useState<number>(50_000);
+  const [taxRate, setTaxRate] = useState<number>(0.0125);
+  const [flipSort, setFlipSort] = useState<'profit' | 'hourly' | 'roi' | 'volume'>('profit');
+  const [hideManipulated, setHideManipulated] = useState<boolean>(true);
+  const [flipSearch, setFlipSearch] = useState<string>('');
+  const [autoRefreshSec, setAutoRefreshSec] = useState<0 | 15 | 30>(30);
+  const [refreshingBz, setRefreshingBz] = useState<boolean>(false);
+
+  const handleRefreshBz = async () => {
+    setRefreshingBz(true);
+    try {
+      await onRefreshBazaar();
+    } finally {
+      setRefreshingBz(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab !== 'flip' || autoRefreshSec <= 0) return;
+    const id = window.setInterval(() => {
+      onRefreshBazaar();
+    }, autoRefreshSec * 1000);
+    return () => window.clearInterval(id);
+  }, [subTab, autoRefreshSec, onRefreshBazaar]);
 
   // 2. Cookie ROI
   const [fameMult, setFameMult] = useState<number>(1.0);
@@ -148,33 +180,20 @@ export function CalculatorsView({
   const [skillTargetLv, setSkillTargetLv] = useState<number>(40);
   const [xpPerHour, setXpPerHour] = useState<number>(500_000);
 
-  const flipCandidates = useMemo(() => {
-    const taxRate = 0.0125;
-    return Object.values(bazaar)
-      .filter(
-        (p) =>
-          p.sellPrice > 10 &&
-          p.buyPrice > p.sellPrice &&
-          p.buyVolume >= minVolume &&
-          p.sellVolume >= minVolume
-      )
-      .map((p) => {
-        const unitCost = p.sellPrice * 1.001;
-        const unitRevenue = p.buyPrice * (1 - taxRate);
-        const profitPerUnit = unitRevenue - unitCost;
-        const maxQty = Math.floor(budget / unitCost);
-        const totalProfit = profitPerUnit * Math.min(maxQty, 71680);
-        const roiPct = (profitPerUnit / unitCost) * 100;
-        return { ...p, profitPerUnit, maxQty, totalProfit, roiPct };
-      })
-      .filter((x) => x.profitPerUnit > 0 && x.roiPct >= 1 && x.roiPct <= 250)
-      .sort((a, b) => {
-        if (flipSort === 'roi') return b.roiPct - a.roiPct;
-        if (flipSort === 'volume') return b.buyVolume - a.buyVolume;
-        return b.totalProfit - a.totalProfit;
-      })
-      .slice(0, 24);
-  }, [bazaar, budget, minVolume, flipSort]);
+  const flipResult = useMemo(
+    () =>
+      computeBazaarFlips(bazaar, liveItems, {
+        budget,
+        minWeeklyVolume,
+        taxRate,
+        sortBy: flipSort,
+        hideManipulated,
+        searchQuery: flipSearch,
+      }),
+    [bazaar, liveItems, budget, minWeeklyVolume, taxRate, flipSort, hideManipulated, flipSearch]
+  );
+  const flipCandidates = flipResult.candidates;
+  const flipStats = flipResult.stats;
 
   // Cookie ROI
   const cookieProd = bazaar['BOOSTER_COOKIE'];
@@ -260,21 +279,63 @@ export function CalculatorsView({
       {subTab === 'flip' && (
         <div className="space-y-4">
           <LiquidGlassCard className="p-4">
-            <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
-              <HelpCircle className="h-4 w-4" /> Giải thích nhanh cho người mới (Bazaar Flipping)
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                  <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>
+                    Live{' '}
+                    {bazaarUpdatedAt
+                      ? new Date(bazaarUpdatedAt).toLocaleTimeString('vi-VN', {
+                          hour12: false,
+                        })
+                      : '—'}
+                  </span>
+                </span>
+                <span className="text-slate-600 dark:text-zinc-300">
+                  <strong className="text-slate-900 dark:text-white">{flipStats.activeCount}</strong> sản phẩm hoạt động
+                </span>
+                <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-300">
+                  Đã loại {flipStats.filteredOutCount} vật phẩm đã xóa / hết giao dịch
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="w-32">
+                  <CustomSelect
+                    value={autoRefreshSec}
+                    onChange={(v) => setAutoRefreshSec(Number(v) as 0 | 15 | 30)}
+                    options={[
+                      { value: 0, label: 'Tự làm mới: Tắt' },
+                      { value: 15, label: 'Mỗi 15 giây' },
+                      { value: 30, label: 'Mỗi 30 giây' },
+                    ]}
+                  />
+                </div>
+                <LiquidGlassButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleRefreshBz}
+                  disabled={refreshingBz}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingBz ? 'animate-spin' : ''}`} />
+                  <span>Làm mới</span>
+                </LiquidGlassButton>
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-2 text-xs text-slate-600 dark:text-zinc-300 sm:grid-cols-2 lg:grid-cols-3">
-              <div><strong className="text-slate-900 dark:text-white">• Đặt mua (Buy Order):</strong> Đặt giá chờ mua rẻ từ người bán nhanh.</div>
-              <div><strong className="text-slate-900 dark:text-white">• Đặt bán (Sell Offer):</strong> Treo giá bán cao cho người cần mua gấp.</div>
-              <div><strong className="text-slate-900 dark:text-white">• Chênh lệch (Margin):</strong> Tiền lời trên 1 món (= Giá bán - Giá mua).</div>
-              <div><strong className="text-slate-900 dark:text-white">• Thanh khoản (Volume):</strong> Lượng mua/bán trong ngày. Volume cao = khớp lệnh nhanh, không kẹt tiền.</div>
-              <div><strong className="text-slate-900 dark:text-white">• ROI %:</strong> Tỷ lệ % lãi trên vốn (VD: bỏ 1M lời 100k = +10%).</div>
-              <div><strong className="text-slate-900 dark:text-white">• Thuế 1.25%:</strong> Phí sàn Bazaar tự trừ khi bạn bán hàng.</div>
+
+            <div className="mt-3 grid grid-cols-1 gap-2 border-t border-slate-200 pt-3 text-xs text-slate-600 dark:border-white/10 dark:text-zinc-300 sm:grid-cols-2 lg:grid-cols-3">
+              <div><strong className="text-slate-900 dark:text-white">• Đặt mua (+0.1):</strong> Dựa trên giá đầu sổ lệnh thực tế (`sell_summary[0]`).</div>
+              <div><strong className="text-slate-900 dark:text-white">• Đặt bán (-0.1):</strong> Dựa trên giá bán thấp nhất thực tế (`buy_summary[0]`).</div>
+              <div><strong className="text-slate-900 dark:text-white">• Thanh khoản thật:</strong> Lọc theo lượng thực khớp 7 ngày (`movingWeek`).</div>
+              <div><strong className="text-slate-900 dark:text-white">• Lọc sạch server:</strong> Đối chiếu Live Items API, loại bỏ `soulbound`, `BAZAAR_COOKIE` & sổ lệnh rỗng.</div>
+              <div><strong className="text-slate-900 dark:text-white">• Chống thao túng:</strong> Gắn cờ khi số order ít hoặc giá đầu sổ lệch mạnh `quick_status`.</div>
+              <div><strong className="text-slate-900 dark:text-white">• Thuế sàn:</strong> Mặc định 1.25% (có thể giảm theo nâng cấp Bazaar Flipper).</div>
             </div>
           </LiquidGlassCard>
 
-          <LiquidGlassCard className="p-5">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <LiquidGlassCard className="p-5 space-y-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
               <div>
                 <div className="flex min-h-[22px] items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
@@ -282,6 +343,7 @@ export function CalculatorsView({
                   </label>
                   {syncedProfile && (
                     <button
+                      type="button"
                       onClick={() =>
                         setBudget(Math.max(1000, Math.round(syncedProfile.purse + syncedProfile.bankBalance)))
                       }
@@ -304,17 +366,36 @@ export function CalculatorsView({
               <div>
                 <div className="flex min-h-[22px] items-center">
                   <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-                    Thanh khoản tối thiểu (Volume)
+                    Khớp tối thiểu (7 ngày)
                   </label>
                 </div>
                 <CustomSelect
                   className="mt-1.5"
-                  value={minVolume}
-                  onChange={setMinVolume}
+                  value={minWeeklyVolume}
+                  onChange={(v) => setMinWeeklyVolume(Number(v))}
                   options={[
                     { value: 10000, label: '10,000+ (Rộng)' },
                     { value: 50000, label: '50,000+ (Khuyên dùng)' },
-                    { value: 250000, label: '250,000+ (Khớp lệnh cực nhanh)' },
+                    { value: 250000, label: '250,000+ (Nhanh)' },
+                    { value: 1000000, label: '1,000,000+ (Siêu thanh khoản)' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <div className="flex min-h-[22px] items-center">
+                  <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    Thuế Bazaar
+                  </label>
+                </div>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={taxRate}
+                  onChange={(v) => setTaxRate(Number(v))}
+                  options={[
+                    { value: 0.0125, label: '1.25% (Mặc định)' },
+                    { value: 0.01125, label: '1.125% (Flipper I)' },
+                    { value: 0.01, label: '1.0% (Flipper II)' },
                   ]}
                 />
               </div>
@@ -330,12 +411,34 @@ export function CalculatorsView({
                   value={flipSort}
                   onChange={setFlipSort}
                   options={[
-                    { value: 'profit', label: 'Tổng lãi dự kiến cao nhất' },
+                    { value: 'profit', label: 'Lãi dự kiến (theo SL gợi ý)' },
+                    { value: 'hourly', label: 'Lãi/giờ ước tính cao nhất' },
                     { value: 'roi', label: 'Tỷ suất ROI % cao nhất' },
-                    { value: 'volume', label: 'Volume giao dịch lớn nhất' },
+                    { value: 'volume', label: 'Khớp lệnh 7 ngày lớn nhất' },
                   ]}
                 />
               </div>
+            </div>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative flex-1 sm:max-w-sm">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={flipSearch}
+                  onChange={(e) => setFlipSearch(e.target.value)}
+                  placeholder="Lọc tên vật phẩm hoặc ID..."
+                  className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                />
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={hideManipulated}
+                  onChange={(e) => setHideManipulated(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                />
+                <span>Ẩn kèo nghi thao túng giá</span>
+              </label>
             </div>
           </LiquidGlassCard>
 
@@ -345,17 +448,18 @@ export function CalculatorsView({
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400">
                   <tr>
                     <th className="px-4 py-3">Sản phẩm</th>
-                    <th className="px-4 py-3 text-right">Đặt mua (Buy Order)</th>
-                    <th className="px-4 py-3 text-right">Đặt bán (Sell Offer)</th>
+                    <th className="px-4 py-3 text-right">Đặt mua (+0.1)</th>
+                    <th className="px-4 py-3 text-right">Đặt bán (-0.1)</th>
+                    <th className="px-4 py-3 text-right">SL gợi ý / Khớp/giờ</th>
                     <th className="px-4 py-3 text-right">ROI %</th>
-                    <th className="px-4 py-3 text-right">Lãi dự kiến (đã trừ 1.25% thuế)</th>
+                    <th className="px-4 py-3 text-right">Lãi ròng ({(taxRate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {flipCandidates.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
-                        Không có kèo Bazaar Flip phù hợp với ngân sách hoặc bộ lọc Volume hiện tại.
+                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                        Không có kèo Bazaar Flip phù hợp với ngân sách hoặc bộ lọc hiện tại.
                       </td>
                     </tr>
                   ) : (
@@ -363,32 +467,60 @@ export function CalculatorsView({
                       <tr
                         key={item.id}
                         onClick={() =>
-                          onOpenWiki({ title: item.id.replace(/_/g, ' '), itemId: item.id })
+                          onOpenWiki({ title: item.displayName, itemId: item.id })
                         }
                         className="cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.05]"
                       >
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900 dark:text-white">
+                        <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
                             <WikiAssetIcon
                               assetMap={assetMap}
-                              name={item.id.replace(/_/g, ' ')}
+                              name={item.displayName}
                               size="xs"
                               rounded="md"
                             />
-                            <span>{item.id}</span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <span className="truncate font-semibold text-xs text-slate-900 dark:text-white">
+                                  {item.displayName}
+                                </span>
+                                {item.isManipulated && (
+                                  <span
+                                    title="Nghi ngờ thao túng giá (số order ít hoặc lệch mạnh quick_status)"
+                                    className="inline-flex shrink-0 items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                                  >
+                                    <AlertTriangle className="h-3 w-3" /> Rủi ro
+                                  </span>
+                                )}
+                              </div>
+                              <div className="truncate font-mono text-[10px] text-slate-400 dark:text-zinc-500">
+                                {item.id}
+                              </div>
+                            </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-slate-600 dark:text-zinc-300">
-                          {formatCoins(item.sellPrice)}
+                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-700 dark:text-zinc-200">
+                          {formatCoins(item.buyOrderPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-sky-300">
-                          {formatCoins(item.buyPrice)}
+                        <td className="px-4 py-3 text-right font-mono text-xs text-sky-700 dark:text-sky-300">
+                          {formatCoins(item.sellOfferPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
+                        <td className="px-4 py-3 text-right font-mono text-xs">
+                          <div className="text-slate-900 dark:text-white">
+                            {item.recommendedQty.toLocaleString('en-US')}x
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-zinc-500">
+                            {formatCoins(item.hourlyFlow)}/giờ
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-xs text-amber-700 dark:text-amber-300">
                           +{item.roiPct.toFixed(1)}%
                         </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-emerald-700 dark:text-emerald-300">
-                          +{formatCoins(item.totalProfit)}
+                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                          <div>+{formatCoins(item.totalProfit)}</div>
+                          <div className="text-[10px] font-normal text-slate-400 dark:text-zinc-500">
+                            ~{formatCoins(item.hourlyProfitEst)}/giờ
+                          </div>
                         </td>
                       </tr>
                     ))

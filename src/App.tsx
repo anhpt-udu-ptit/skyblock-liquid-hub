@@ -20,8 +20,10 @@ import type { PlayerAccount, SyncedPlayerProfile } from './lib/playerApi';
 import {
   fetchBazaar,
   fetchElection,
+  fetchLiveItemRegistry,
   type BazaarProduct,
   type ElectionData,
+  type LiveItemMeta,
 } from './lib/hypixelApi';
 import { ISLANDS } from './data/islands';
 import { ROADMAP_STEPS } from './data/roadmap';
@@ -126,6 +128,8 @@ export function App() {
   }, [uiScale]);
 
   const [bazaar, setBazaar] = useState<Record<string, BazaarProduct>>({});
+  const [bazaarUpdatedAt, setBazaarUpdatedAt] = useState<number | null>(null);
+  const [liveItems, setLiveItems] = useState<Map<string, LiveItemMeta>>(() => new Map());
   const [election, setElection] = useState<ElectionData | null>(null);
   const [apiOnline, setApiOnline] = useState<boolean | null>(null);
 
@@ -240,8 +244,17 @@ export function App() {
 
   const loadMarketAndElection = useCallback(async (force = false) => {
     try {
-      const [bz, el] = await Promise.all([fetchBazaar(force), fetchElection(force)]);
+      const [bz, el, registry] = await Promise.all([
+        fetchBazaar(force),
+        fetchElection(force),
+        fetchLiveItemRegistry(force).catch(() => null),
+      ]);
       setBazaar(bz);
+      const firstProd = Object.values(bz)[0];
+      setBazaarUpdatedAt(firstProd?.lastUpdated || Date.now());
+      if (registry && registry.size > 0) {
+        setLiveItems(registry);
+      }
       setElection(el);
       setApiOnline(true);
     } catch {
@@ -260,7 +273,24 @@ export function App() {
     ])
       .then(([w, items, assets, maps, souls]) => {
         setWikiIndex(Array.isArray(w) ? w : []);
-        setHypixelItems(Array.isArray(items) ? items : []);
+        const parsedItems = Array.isArray(items) ? items : [];
+        setHypixelItems(parsedItems);
+        setLiveItems((prev) => {
+          if (prev.size > 0 || parsedItems.length === 0) return prev;
+          const fallback = new Map<string, LiveItemMeta>();
+          for (const it of parsedItems) {
+            if (!it?.id) continue;
+            fallback.set(it.id, {
+              id: it.id,
+              name: it.name || it.id,
+              tier: it.tier || undefined,
+              soulbound: it.soulbound ?? null,
+              unobtainable: false,
+              npcSellPrice: typeof it.npc_sell_price === 'number' ? it.npc_sell_price : null,
+            });
+          }
+          return fallback;
+        });
         setAssetMap(assets && typeof assets === 'object' ? (assets as AssetMap) : {});
         setIslandMaps(maps && typeof maps === 'object' ? (maps as Record<string, IslandMapMeta>) : {});
         setFairySouls(Array.isArray(souls) ? (souls as FairySoulEntry[]) : []);
@@ -452,6 +482,8 @@ export function App() {
         {activeTab === 'market' && (
           <MarketView
             bazaar={bazaar}
+            bazaarUpdatedAt={bazaarUpdatedAt}
+            liveItems={liveItems}
             assetMap={assetMap}
             onRefreshBazaar={() => loadMarketAndElection(true)}
             onOpenWiki={setWikiTarget}
@@ -468,6 +500,9 @@ export function App() {
         {activeTab === 'calculators' && (
           <CalculatorsView
             bazaar={bazaar}
+            bazaarUpdatedAt={bazaarUpdatedAt}
+            liveItems={liveItems}
+            onRefreshBazaar={() => loadMarketAndElection(true)}
             assetMap={assetMap}
             syncedProfile={syncedProfile}
             onOpenWiki={setWikiTarget}
