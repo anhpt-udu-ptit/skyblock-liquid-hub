@@ -171,3 +171,29 @@ export function computeBazaarFlips(
     },
   };
 }
+
+export function parseBudgetInput(raw: string): { value: number | null; error: string | null } {
+  const cleaned = raw.trim().replace(/[\s,_]/g, '');
+  if (!cleaned) {
+    return { value: null, error: 'Vui lòng nhập ngân sách (tối thiểu 1,000 coins).' };
+  }
+
+  const match = cleaned.match(/^(\d+(?:\.\d+)?)([kmb])?$/i);
+  if (!match) {
+    return { value: null, error: 'Ngân sách không hợp lệ (vd: 500k, 2.5m, 1000000).' };
+  }
+
+  const base = Number(match[1]);
+  const suffix = (match[2] || '').toLowerCase();
+  const mult = suffix === 'b' ? 1_000_000_000 : suffix === 'm' ? 1_000_000 : suffix === 'k' ? 1_000 : 1;
+  const amount = base * mult;
+
+  if (!Number.isFinite(amount)) {
+    return { value: null, error: 'Ngân sách không hợp lệ (vd: 500k, 2.5m, 1000000).' };
+  }
+  if (amount < 1_000) {
+    return { value: null, error: 'Ngân sách tối thiểu là 1,000 coins.' };
+  }
+
+  return { value: Math.round(amount), error: null };
+}

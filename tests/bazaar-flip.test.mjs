@@ -4,6 +4,7 @@ import {
   computeBazaarFlips,
   formatBazaarDisplayName,
   isActiveBazaarProduct,
+  parseBudgetInput,
 } from '../src/lib/bazaarFlip.ts';
 
 function makeProduct(id, overrides = {}) {
@@ -114,4 +115,18 @@ test('computeBazaarFlips tính giá đầu sổ ±0.1, thuế và phát hiện t
   const manipItem = resLowTax.candidates.find((c) => c.id === 'ESSENCE_WITHER');
   assert.ok(diamondLowTax.profitPerUnit > item.profitPerUnit);
   assert.equal(manipItem.isManipulated, true);
+});
+
+test('parseBudgetInput hỗ trợ nhập tự do và chỉ báo lỗi khi không hợp lệ', () => {
+  assert.deepEqual(parseBudgetInput('1000000'), { value: 1_000_000, error: null });
+  assert.deepEqual(parseBudgetInput('2.5m'), { value: 2_500_000, error: null });
+  assert.deepEqual(parseBudgetInput('500k'), { value: 500_000, error: null });
+  assert.deepEqual(parseBudgetInput('1,500,000'), { value: 1_500_000, error: null });
+
+  assert.equal(parseBudgetInput('').value, null);
+  assert.ok(parseBudgetInput('').error);
+  assert.equal(parseBudgetInput('500').value, null);
+  assert.ok(parseBudgetInput('500').error);
+  assert.equal(parseBudgetInput('abc').value, null);
+  assert.ok(parseBudgetInput('abc').error);
 });

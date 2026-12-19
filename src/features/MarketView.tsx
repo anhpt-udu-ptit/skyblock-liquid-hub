@@ -312,17 +312,18 @@ export function MarketView({
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-slate-400">
                   <tr>
-                    <th className="px-4 py-3">Sản phẩm</th>
-                    <th className="px-4 py-3 text-right">Mua Ngay (Insta-Buy)</th>
-                    <th className="px-4 py-3 text-right">Bán Ngay (Insta-Sell)</th>
-                    <th className="px-4 py-3 text-right">Chênh lệch (Margin)</th>
-                    <th className="px-4 py-3 text-right">Volume Mua</th>
+                    <th className="px-4 py-3 text-left align-middle whitespace-nowrap">Sản phẩm</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Mua Ngay (Insta-Buy)</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Bán Ngay (Insta-Sell)</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Chênh lệch (Margin)</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Lượt mua vào (7d)</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Lượt bán ra (7d)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {bzList.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
                         Không có sản phẩm Bazaar nào khớp bộ lọc hiện tại.
                       </td>
                     </tr>
@@ -338,7 +339,7 @@ export function MarketView({
                         }
                         className="cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.06]"
                       >
-                        <td className="px-4 py-3 text-xs font-semibold text-slate-900 dark:text-white">
+                        <td className="px-4 py-3 align-middle text-xs font-semibold text-slate-900 dark:text-white">
                           <div className="flex items-center gap-2.5">
                             <WikiAssetIcon
                               assetMap={assetMap}
@@ -354,17 +355,30 @@ export function MarketView({
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-emerald-700 dark:text-emerald-300">
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-emerald-700 dark:text-emerald-300">
                           {formatCoins(p.buyPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-sky-700 dark:text-cyan-300">
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-sky-700 dark:text-cyan-300">
                           {formatCoins(p.sellPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-amber-700 dark:text-amber-300">
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-amber-700 dark:text-amber-300">
                           {formatCoins(p.margin)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-500 dark:text-slate-400">
-                          {formatCoins(p.buyVolume)}
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs">
+                          <div className="text-emerald-700 dark:text-emerald-300">
+                            {formatCoins(p.buyMovingWeek)}
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-zinc-500">
+                            {p.buyOrders.toLocaleString('en-US')} lệnh
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs">
+                          <div className="text-sky-700 dark:text-sky-300">
+                            {formatCoins(p.sellMovingWeek)}
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-zinc-500">
+                            {p.sellOrders.toLocaleString('en-US')} lệnh
+                          </div>
                         </td>
                       </tr>
                     ))

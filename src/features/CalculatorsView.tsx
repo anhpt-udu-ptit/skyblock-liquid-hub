@@ -13,7 +13,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { formatCoins, type BazaarProduct, type LiveItemMeta } from '../lib/hypixelApi';
-import { computeBazaarFlips } from '../lib/bazaarFlip';
+import { computeBazaarFlips, parseBudgetInput } from '../lib/bazaarFlip';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -131,7 +131,28 @@ export function CalculatorsView({
 
   // 1. Bazaar Flipper
   const [budget, setBudget] = useState<number>(1_000_000);
+  const [budgetInput, setBudgetInput] = useState<string>('1000000');
+  const [budgetError, setBudgetError] = useState<string | null>(null);
   const [minWeeklyVolume, setMinWeeklyVolume] = useState<number>(50_000);
+
+  const handleBudgetChange = (raw: string) => {
+    setBudgetInput(raw);
+    const parsed = parseBudgetInput(raw);
+    if (parsed.value != null) {
+      setBudget(parsed.value);
+      setBudgetError(null);
+    }
+  };
+
+  const commitBudgetInput = () => {
+    const parsed = parseBudgetInput(budgetInput);
+    if (parsed.value != null) {
+      setBudget(parsed.value);
+      setBudgetError(null);
+    } else {
+      setBudgetError(parsed.error);
+    }
+  };
   const [taxRate, setTaxRate] = useState<number>(0.0125);
   const [flipSort, setFlipSort] = useState<'profit' | 'hourly' | 'roi' | 'volume'>('profit');
   const [hideManipulated, setHideManipulated] = useState<boolean>(true);
@@ -301,7 +322,7 @@ export function CalculatorsView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="w-32">
+                <div className="w-44">
                   <CustomSelect
                     value={autoRefreshSec}
                     onChange={(v) => setAutoRefreshSec(Number(v) as 0 | 15 | 30)}
@@ -313,12 +334,13 @@ export function CalculatorsView({
                   />
                 </div>
                 <LiquidGlassButton
-                  size="sm"
+                  size="md"
+                  className="h-11 shrink-0"
                   variant="secondary"
                   onClick={handleRefreshBz}
                   disabled={refreshingBz}
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingBz ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`h-4 w-4 ${refreshingBz ? 'animate-spin' : ''}`} />
                   <span>Làm mới</span>
                 </LiquidGlassButton>
               </div>
@@ -335,32 +357,54 @@ export function CalculatorsView({
           </LiquidGlassCard>
 
           <LiquidGlassCard className="p-5 space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+            <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-4">
               <div>
-                <div className="flex min-h-[22px] items-center justify-between">
+                <div className="flex min-h-[22px] items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
                     Ngân sách hiện có (Coins)
                   </label>
                   {syncedProfile && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setBudget(Math.max(1000, Math.round(syncedProfile.purse + syncedProfile.bankBalance)))
-                      }
-                      className="text-[11px] font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+                      onClick={() => {
+                        const val = Math.max(
+                          1000,
+                          Math.round(syncedProfile.purse + syncedProfile.bankBalance)
+                        );
+                        setBudget(val);
+                        setBudgetInput(String(val));
+                        setBudgetError(null);
+                      }}
+                      className="text-[11px] font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer whitespace-nowrap"
                     >
                       Dùng Purse+Bank ({formatCoins(syncedProfile.purse + syncedProfile.bankBalance)})
                     </button>
                   )}
                 </div>
                 <input
-                  type="number"
-                  min={10000}
-                  step={100000}
-                  value={budget}
-                  onChange={(e) => setBudget(Math.max(1000, Number(e.target.value) || 0))}
-                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                  type="text"
+                  inputMode="decimal"
+                  value={budgetInput}
+                  onChange={(e) => handleBudgetChange(e.target.value)}
+                  onBlur={commitBudgetInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitBudgetInput();
+                    }
+                  }}
+                  placeholder="vd: 500k, 2.5m, 1000000"
+                  className={`mt-1.5 h-11 w-full rounded-xl border bg-slate-50 px-3.5 font-mono text-sm text-slate-900 placeholder-slate-400 outline-none dark:bg-black/40 dark:text-white ${
+                    budgetError
+                      ? 'border-rose-500 focus:border-rose-500 dark:border-rose-400'
+                      : 'border-slate-200 focus:border-sky-500 dark:border-white/15'
+                  }`}
                 />
+                {budgetError && (
+                  <p className="mt-1 text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                    {budgetError}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -427,7 +471,7 @@ export function CalculatorsView({
                   value={flipSearch}
                   onChange={(e) => setFlipSearch(e.target.value)}
                   placeholder="Lọc tên vật phẩm hoặc ID..."
-                  className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
                 />
               </div>
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-zinc-200 cursor-pointer select-none">
@@ -447,18 +491,21 @@ export function CalculatorsView({
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400">
                   <tr>
-                    <th className="px-4 py-3">Sản phẩm</th>
-                    <th className="px-4 py-3 text-right">Đặt mua (+0.1)</th>
-                    <th className="px-4 py-3 text-right">Đặt bán (-0.1)</th>
-                    <th className="px-4 py-3 text-right">SL gợi ý / Khớp/giờ</th>
-                    <th className="px-4 py-3 text-right">ROI %</th>
-                    <th className="px-4 py-3 text-right">Lãi ròng ({(taxRate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%)</th>
+                    <th className="px-4 py-3 text-left align-middle whitespace-nowrap">Sản phẩm</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Đặt mua (+0.1)</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Đặt bán (-0.1)</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Lượt mua vào</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">Lượt bán ra</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">SL gợi ý / ROI</th>
+                    <th className="px-4 py-3 text-right align-middle whitespace-nowrap">
+                      Lãi ròng ({(taxRate * 100).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}%)
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {flipCandidates.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
+                      <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-zinc-400">
                         Không có kèo Bazaar Flip phù hợp với ngân sách hoặc bộ lọc hiện tại.
                       </td>
                     </tr>
@@ -471,7 +518,7 @@ export function CalculatorsView({
                         }
                         className="cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.05]"
                       >
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 align-middle">
                           <div className="flex items-center gap-2.5">
                             <WikiAssetIcon
                               assetMap={assetMap}
@@ -499,24 +546,37 @@ export function CalculatorsView({
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-slate-700 dark:text-zinc-200">
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs text-slate-700 dark:text-zinc-200">
                           {formatCoins(item.buyOrderPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-sky-700 dark:text-sky-300">
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs text-sky-700 dark:text-sky-300">
                           {formatCoins(item.sellOfferPrice)}
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs">
-                          <div className="text-slate-900 dark:text-white">
-                            {item.recommendedQty.toLocaleString('en-US')}x
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs">
+                          <div className="text-emerald-700 dark:text-emerald-300">
+                            {formatCoins(item.buyMovingWeek)}
                           </div>
                           <div className="text-[10px] text-slate-400 dark:text-zinc-500">
-                            {formatCoins(item.hourlyFlow)}/giờ
+                            {item.buyOrders.toLocaleString('en-US')} lệnh
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs text-amber-700 dark:text-amber-300">
-                          +{item.roiPct.toFixed(1)}%
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs">
+                          <div className="text-sky-700 dark:text-sky-300">
+                            {formatCoins(item.sellMovingWeek)}
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-zinc-500">
+                            {item.sellOrders.toLocaleString('en-US')} lệnh
+                          </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-mono text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs">
+                          <div className="font-semibold text-amber-700 dark:text-amber-300">
+                            +{item.roiPct.toFixed(1)}%
+                          </div>
+                          <div className="text-[10px] text-slate-400 dark:text-zinc-500">
+                            {item.recommendedQty.toLocaleString('en-US')}x • {formatCoins(item.hourlyFlow)}/giờ
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right align-middle whitespace-nowrap font-mono tabular-nums text-xs font-bold text-emerald-700 dark:text-emerald-300">
                           <div>+{formatCoins(item.totalProfit)}</div>
                           <div className="text-[10px] font-normal text-slate-400 dark:text-zinc-500">
                             ~{formatCoins(item.hourlyProfitEst)}/giờ
