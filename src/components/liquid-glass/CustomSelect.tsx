@@ -23,6 +23,7 @@ export function CustomSelect<T extends string | number = string>({
   className = '',
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [coords, setCoords] = useState<{
     top?: number;
     bottom?: number;
@@ -62,6 +63,8 @@ export function CustomSelect<T extends string | number = string>({
 
   useEffect(() => {
     if (!open) return;
+    const idx = options.findIndex((o) => o.value === value);
+    setActiveIndex(idx >= 0 ? idx : 0);
 
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -74,7 +77,19 @@ export function CustomSelect<T extends string | number = string>({
       setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (options.length > 0) setActiveIndex((i) => (i + 1) % options.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (options.length > 0) setActiveIndex((i) => (i - 1 + options.length) % options.length);
+      } else if (e.key === 'Enter' && options[activeIndex]) {
+        e.preventDefault();
+        onChange(options[activeIndex].value);
+        setOpen(false);
+      }
     };
     const onReposition = () => updatePosition();
 
@@ -88,7 +103,7 @@ export function CustomSelect<T extends string | number = string>({
       window.removeEventListener('scroll', onReposition, true);
       window.removeEventListener('resize', onReposition);
     };
-  }, [open, updatePosition]);
+  }, [open, updatePosition, options, activeIndex, onChange, value]);
 
   const current = options.find((o) => o.value === value);
 
@@ -97,6 +112,8 @@ export function CustomSelect<T extends string | number = string>({
       <button
         ref={buttonRef}
         type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-left text-sm font-medium text-slate-900 transition-colors hover:border-sky-400 focus:border-sky-500 focus:outline-none dark:border-white/15 dark:bg-[#161a24] dark:text-white dark:hover:border-sky-400/60 cursor-pointer"
       >
@@ -112,6 +129,7 @@ export function CustomSelect<T extends string | number = string>({
         createPortal(
           <div
             ref={menuRef}
+            role="listbox"
             style={{
               position: 'fixed',
               top: coords.top,
@@ -121,12 +139,16 @@ export function CustomSelect<T extends string | number = string>({
             }}
             className="z-[9999] max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-2xl dark:border-white/15 dark:bg-[#161a24]"
           >
-            {options.map((opt) => {
+            {options.map((opt, idx) => {
               const active = opt.value === value;
+              const highlighted = idx === activeIndex;
               return (
                 <button
                   key={String(opt.value)}
                   type="button"
+                  role="option"
+                  aria-selected={active}
+                  onMouseEnter={() => setActiveIndex(idx)}
                   onClick={() => {
                     onChange(opt.value);
                     setOpen(false);
@@ -134,6 +156,8 @@ export function CustomSelect<T extends string | number = string>({
                   className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
                     active
                       ? 'bg-sky-50 font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-200'
+                      : highlighted
+                      ? 'bg-slate-100 text-slate-900 dark:bg-white/[0.1] dark:text-white'
                       : 'text-slate-700 hover:bg-slate-100 dark:text-zinc-200 dark:hover:bg-white/[0.08]'
                   }`}
                 >

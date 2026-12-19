@@ -420,6 +420,18 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
 
         {/* Recipe Viewer */}
         <LiquidGlassCard variant="elevated" className="p-6 lg:col-span-8">
+          {filteredRecipes.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center space-y-2">
+              <Hammer className="h-8 w-8 text-slate-400 dark:text-zinc-500" />
+              <div className="font-display text-lg font-bold text-slate-800 dark:text-zinc-100">
+                Không tìm thấy công thức phù hợp
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Thử đổi từ khóa tìm kiếm hoặc đặt lại bộ lọc trạm chế tạo / giai đoạn / danh mục.
+              </p>
+            </div>
+          ) : (
+          <>
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-white/10">
             <div className="flex items-center gap-3.5">
               <WikiAssetIcon assetMap={assetMap} name={selected.wikiTitle} size="lg" />
@@ -590,10 +602,12 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
               )}
 
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
-                💡 Mẹo F2P: {selected.f2pNote}
+                💡 Mẹo chế tạo: {selected.f2pNote}
               </div>
             </div>
           </div>
+          </>
+          )}
         </LiquidGlassCard>
         </div>
       )}

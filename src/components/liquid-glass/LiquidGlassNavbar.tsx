@@ -119,18 +119,20 @@ export function LiquidGlassNavbar({
             </div>
           </div>
 
-          <nav className="hidden items-center gap-0.5 xl:flex">
+          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto no-scrollbar xl:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
                 <LiquidGlassButton
                   key={item.id}
+                  type="button"
                   size="sm"
                   variant={active ? 'primary' : 'ghost'}
                   active={active}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => onSelectTab(item.id)}
-                  className="whitespace-nowrap !px-2.5 text-xs"
+                  className="shrink-0 whitespace-nowrap !px-2 text-xs 2xl:!px-2.5"
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
@@ -141,6 +143,7 @@ export function LiquidGlassNavbar({
 
           <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
               onClick={() => onSelectTab('profile')}
               className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 cursor-pointer"
               title="Đồng bộ tài khoản Minecraft"
@@ -164,15 +167,23 @@ export function LiquidGlassNavbar({
               )}
             </button>
 
-            <LiquidGlassButton size="sm" variant="secondary" onClick={onOpenSearch}>
+            <LiquidGlassButton
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={onOpenSearch}
+              aria-label="Tìm kiếm nhanh"
+              title="Tìm kiếm nhanh (Ctrl+K)"
+            >
               <Search className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
               <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-black/40 dark:text-zinc-300 2xl:inline">
                 Ctrl K
               </kbd>
             </LiquidGlassButton>
 
-            <div className="hidden sm:flex items-center rounded-xl border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.06] p-0.5 text-[11px] font-mono">
+            <div className="hidden lg:flex items-center rounded-xl border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.06] p-0.5 text-[11px] font-mono">
               <button
+                type="button"
                 onClick={() => onChangeUiScale(Math.max(85, uiScale - 5))}
                 className="px-1.5 py-1 text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white cursor-pointer"
                 title="Thu nhỏ giao diện"
@@ -180,6 +191,7 @@ export function LiquidGlassNavbar({
                 A-
               </button>
               <button
+                type="button"
                 onClick={() => onChangeUiScale(100)}
                 className="px-1.5 py-1 font-semibold text-slate-800 dark:text-white cursor-pointer"
                 title="Đặt lại 100%"
@@ -187,6 +199,7 @@ export function LiquidGlassNavbar({
                 {uiScale}%
               </button>
               <button
+                type="button"
                 onClick={() => onChangeUiScale(Math.min(130, uiScale + 5))}
                 className="px-1.5 py-1 text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white cursor-pointer"
                 title="Phóng to giao diện"
@@ -196,6 +209,7 @@ export function LiquidGlassNavbar({
             </div>
 
             <LiquidGlassButton
+              type="button"
               size="sm"
               variant="secondary"
               onClick={onToggleTheme}
@@ -214,15 +228,17 @@ export function LiquidGlassNavbar({
 
       {/* Mobile & Tablet Bottom Glass Dock */}
       <nav className="fixed inset-x-1.5 bottom-2.5 z-40 xl:hidden">
-        <div className="liquid-glass-surface grid grid-cols-10 gap-0.5 rounded-2xl px-1 py-1.5">
+        <div className="liquid-glass-surface flex items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl px-1.5 py-1.5 sm:grid sm:grid-cols-10 sm:gap-0.5 sm:px-1">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
+                type="button"
+                aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[8.5px] font-medium transition-colors cursor-pointer ${
+                className={`flex min-w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium transition-colors cursor-pointer sm:min-w-0 sm:px-0.5 sm:text-[9px] ${
                   active
                     ? 'bg-sky-600 text-white dark:bg-sky-500/20 dark:text-sky-200'
                     : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'

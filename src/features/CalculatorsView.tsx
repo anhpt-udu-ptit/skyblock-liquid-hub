@@ -195,11 +195,73 @@ export function CalculatorsView({
   const [strength, setStrength] = useState<number>(350);
   const [critDmg, setCritDmg] = useState<number>(350);
   const [additiveBonus, setAdditiveBonus] = useState<number>(120);
+  const [dmgInputs, setDmgInputs] = useState({
+    weaponDmg: '180',
+    strength: '350',
+    critDmg: '350',
+    additiveBonus: '120',
+  });
+
+  const updateDmgField = (
+    key: 'weaponDmg' | 'strength' | 'critDmg' | 'additiveBonus',
+    raw: string,
+    setter: (v: number) => void
+  ) => {
+    setDmgInputs((prev) => ({ ...prev, [key]: raw }));
+    if (raw.trim() === '') return;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) setter(n);
+  };
+
+  const commitDmgField = (
+    key: 'weaponDmg' | 'strength' | 'critDmg' | 'additiveBonus',
+    setter: (v: number) => void
+  ) => {
+    const raw = dmgInputs[key].trim();
+    const n = raw === '' ? 0 : Number(raw);
+    const clamped = Number.isFinite(n) ? Math.max(0, n) : 0;
+    setter(clamped);
+    setDmgInputs((prev) => ({ ...prev, [key]: String(clamped) }));
+  };
 
   // 6. Skill XP Calculator
   const [skillStartLv, setSkillStartLv] = useState<number>(15);
   const [skillTargetLv, setSkillTargetLv] = useState<number>(40);
   const [xpPerHour, setXpPerHour] = useState<number>(500_000);
+  const [skillInputs, setSkillInputs] = useState({
+    start: '15',
+    target: '40',
+    xpPerHour: '500000',
+  });
+
+  const updateSkillField = (
+    key: 'start' | 'target' | 'xpPerHour',
+    raw: string,
+    min: number,
+    max: number | null,
+    setter: (v: number) => void
+  ) => {
+    setSkillInputs((prev) => ({ ...prev, [key]: raw }));
+    if (raw.trim() === '') return;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= min && (max === null || n <= max)) {
+      setter(n);
+    }
+  };
+
+  const commitSkillField = (
+    key: 'start' | 'target' | 'xpPerHour',
+    min: number,
+    max: number | null,
+    setter: (v: number) => void
+  ) => {
+    const raw = skillInputs[key].trim();
+    const n = raw === '' ? min : Number(raw);
+    let clamped = Number.isFinite(n) ? Math.max(min, n) : min;
+    if (max !== null) clamped = Math.min(max, clamped);
+    setter(clamped);
+    setSkillInputs((prev) => ({ ...prev, [key]: String(clamped) }));
+  };
 
   const flipResult = useMemo(
     () =>
@@ -264,7 +326,7 @@ export function CalculatorsView({
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Bộ Công Cụ Tính Toán F2P (6 Máy Tính)
+              Bộ Công Cụ Tính Toán SkyBlock (6 Máy Tính)
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
               Tính lãi Bazaar Flip, Cookie ROI, Minion, Magical Power, Sát Thương và Thời gian cày Skill XP.
@@ -863,8 +925,10 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Weapon Damage</label>
               <input
                 type="number"
-                value={weaponDmg}
-                onChange={(e) => setWeaponDmg(Math.max(0, Number(e.target.value) || 0))}
+                inputMode="numeric"
+                value={dmgInputs.weaponDmg}
+                onChange={(e) => updateDmgField('weaponDmg', e.target.value, setWeaponDmg)}
+                onBlur={() => commitDmgField('weaponDmg', setWeaponDmg)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
@@ -872,8 +936,10 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Strength</label>
               <input
                 type="number"
-                value={strength}
-                onChange={(e) => setStrength(Math.max(0, Number(e.target.value) || 0))}
+                inputMode="numeric"
+                value={dmgInputs.strength}
+                onChange={(e) => updateDmgField('strength', e.target.value, setStrength)}
+                onBlur={() => commitDmgField('strength', setStrength)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
@@ -881,8 +947,10 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Crit Damage (%)</label>
               <input
                 type="number"
-                value={critDmg}
-                onChange={(e) => setCritDmg(Math.max(0, Number(e.target.value) || 0))}
+                inputMode="numeric"
+                value={dmgInputs.critDmg}
+                onChange={(e) => updateDmgField('critDmg', e.target.value, setCritDmg)}
+                onBlur={() => commitDmgField('critDmg', setCritDmg)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
@@ -890,8 +958,10 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Bonus Enchant + Combat (%)</label>
               <input
                 type="number"
-                value={additiveBonus}
-                onChange={(e) => setAdditiveBonus(Math.max(0, Number(e.target.value) || 0))}
+                inputMode="numeric"
+                value={dmgInputs.additiveBonus}
+                onChange={(e) => updateDmgField('additiveBonus', e.target.value, setAdditiveBonus)}
+                onBlur={() => commitDmgField('additiveBonus', setAdditiveBonus)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
@@ -935,10 +1005,12 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Level hiện tại (0–59)</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={59}
-                value={skillStartLv}
-                onChange={(e) => setSkillStartLv(Math.max(0, Math.min(59, Number(e.target.value) || 0)))}
+                value={skillInputs.start}
+                onChange={(e) => updateSkillField('start', e.target.value, 0, 59, setSkillStartLv)}
+                onBlur={() => commitSkillField('start', 0, 59, setSkillStartLv)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
@@ -946,10 +1018,12 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Level mục tiêu (1–60)</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={60}
-                value={skillTargetLv}
-                onChange={(e) => setSkillTargetLv(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                value={skillInputs.target}
+                onChange={(e) => updateSkillField('target', e.target.value, 1, 60, setSkillTargetLv)}
+                onBlur={() => commitSkillField('target', 1, 60, setSkillTargetLv)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
@@ -957,14 +1031,23 @@ export function CalculatorsView({
               <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">Tốc độ cày (XP / giờ)</label>
               <input
                 type="number"
+                inputMode="numeric"
                 min={1000}
                 step={50000}
-                value={xpPerHour}
-                onChange={(e) => setXpPerHour(Math.max(1000, Number(e.target.value) || 1000))}
+                value={skillInputs.xpPerHour}
+                onChange={(e) => updateSkillField('xpPerHour', e.target.value, 1000, null, setXpPerHour)}
+                onBlur={() => commitSkillField('xpPerHour', 1000, null, setXpPerHour)}
                 className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
               />
             </div>
           </div>
+
+          {skillTargetLv <= skillStartLv && (
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>Level mục tiêu cần lớn hơn Level hiện tại để tính chính xác lượng XP còn thiếu.</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">

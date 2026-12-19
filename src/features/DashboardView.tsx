@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calculator,
@@ -62,13 +62,24 @@ export function DashboardView({
 }: DashboardViewProps) {
   const [now, setNow] = useState(Date.now());
   const [copiedWarp, setCopiedWarp] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const rankCfg = RANK_CONFIGS[selectedRank];
 
   const copyWarp = (cmd: string) => {
     Promise.resolve(navigator.clipboard?.writeText(cmd)).catch(() => {});
     setCopiedWarp(cmd);
-    setTimeout(() => setCopiedWarp(null), 1500);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedWarp(null);
+      copyTimerRef.current = null;
+    }, 1500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -140,7 +151,7 @@ export function DashboardView({
               </LiquidGlassButton>
               <LiquidGlassButton variant="accent" onClick={() => onNavigateTab('calculators')}>
                 <Calculator className="h-4 w-4" />
-                <span>Tính Toán F2P</span>
+                <span>Công Cụ Tính Toán</span>
               </LiquidGlassButton>
             </div>
           </div>
@@ -198,7 +209,7 @@ export function DashboardView({
                 Booster Cookie (BZ)
               </span>
             </div>
-            <LiquidGlassBadge label="F2P Mục tiêu" tone="F2P" />
+            <LiquidGlassBadge label="Mục tiêu thiết yếu" tone="F2P" />
           </div>
           <div className="mt-3 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
             {cookie ? `${formatCoins(cookie.buyPrice)} coins` : 'Đang tải...'}

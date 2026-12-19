@@ -97,7 +97,7 @@ export function RoadmapView({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'skyblock-f2p-roadmap.json';
+    a.download = 'skyblock-roadmap.json';
     a.click();
     URL.revokeObjectURL(url);
   };

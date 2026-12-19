@@ -219,7 +219,7 @@ export function MarketView({
                   active={onlyWatchlist}
                   onClick={() => setOnlyWatchlist((v) => !v)}
                 >
-                  <span>Đồ F2P</span>
+                  <span>Đồ thiết yếu</span>
                 </LiquidGlassButton>
                 <LiquidGlassButton
                   size="md"

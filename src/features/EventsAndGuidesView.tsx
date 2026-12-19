@@ -105,7 +105,7 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
               Sự Kiện, Chỉ Dẫn Tính Năng & Cách Nâng Skills
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
-              Lịch sự kiện real-time, hướng dẫn tính năng F2P và cách cày 12 Skills + 10 Chỉ số.
+              Lịch sự kiện real-time, hướng dẫn tính năng SkyBlock và cách cày 12 Skills + 10 Chỉ số.
             </p>
           </div>
 
@@ -241,7 +241,7 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
 
                     <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
                       <Sparkles className="mr-1 inline h-3.5 w-3.5" />
-                      <strong>Chiến thuật F2P:</strong> {ev.f2pTip}
+                      <strong>Chiến thuật sự kiện:</strong> {ev.f2pTip}
                     </div>
 
                     {detail && isOpen && (

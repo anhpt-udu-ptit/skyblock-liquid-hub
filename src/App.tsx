@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { WifiOff, RefreshCw, Loader2 } from 'lucide-react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiquidGlassFilter } from './components/liquid-glass/LiquidGlassFilter';
 import { LiquidGlassNavbar, type TabId } from './components/liquid-glass/LiquidGlassNavbar';
 import {
@@ -30,19 +32,36 @@ import { ROADMAP_STEPS } from './data/roadmap';
 import { QUESTLINES } from './data/quests';
 import { CRAFTING_RECIPES } from './data/recipes';
 import { DashboardView } from './features/DashboardView';
-import { PlayerProfileView } from './features/PlayerProfileView';
-import { WorldMapView, type IslandMapMeta } from './features/WorldMapView';
-import { RoadmapView } from './features/RoadmapView';
-import { QuestsView } from './features/QuestsView';
-import {
-  EncyclopediaView,
-  type HypixelItemEntry,
-  type WikiIndexEntry,
-} from './features/EncyclopediaView';
-import { MarketView } from './features/MarketView';
-import { CraftingView } from './features/CraftingView';
-import { CalculatorsView } from './features/CalculatorsView';
-import { EventsAndGuidesView } from './features/EventsAndGuidesView';
+import type { IslandMapMeta } from './features/WorldMapView';
+import type { HypixelItemEntry, WikiIndexEntry } from './features/EncyclopediaView';
+
+const PlayerProfileView = lazy(() =>
+  import('./features/PlayerProfileView').then((m) => ({ default: m.PlayerProfileView }))
+);
+const WorldMapView = lazy(() =>
+  import('./features/WorldMapView').then((m) => ({ default: m.WorldMapView }))
+);
+const RoadmapView = lazy(() =>
+  import('./features/RoadmapView').then((m) => ({ default: m.RoadmapView }))
+);
+const QuestsView = lazy(() =>
+  import('./features/QuestsView').then((m) => ({ default: m.QuestsView }))
+);
+const EncyclopediaView = lazy(() =>
+  import('./features/EncyclopediaView').then((m) => ({ default: m.EncyclopediaView }))
+);
+const MarketView = lazy(() =>
+  import('./features/MarketView').then((m) => ({ default: m.MarketView }))
+);
+const CraftingView = lazy(() =>
+  import('./features/CraftingView').then((m) => ({ default: m.CraftingView }))
+);
+const CalculatorsView = lazy(() =>
+  import('./features/CalculatorsView').then((m) => ({ default: m.CalculatorsView }))
+);
+const EventsAndGuidesView = lazy(() =>
+  import('./features/EventsAndGuidesView').then((m) => ({ default: m.EventsAndGuidesView }))
+);
 
 const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
 const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
@@ -263,6 +282,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     loadMarketAndElection();
     Promise.all([
       fetch('/data/wiki-index.json').then((r) => (r.ok ? r.json() : [])),
@@ -272,6 +292,7 @@ export function App() {
       fetch('/data/fairy-souls.json').then((r) => (r.ok ? r.json() : [])),
     ])
       .then(([w, items, assets, maps, souls]) => {
+        if (cancelled) return;
         setWikiIndex(Array.isArray(w) ? w : []);
         const parsedItems = Array.isArray(items) ? items : [];
         setHypixelItems(parsedItems);
@@ -298,6 +319,9 @@ export function App() {
       .catch(() => {
         // fallback empty if not synced
       });
+    return () => {
+      cancelled = true;
+    };
   }, [loadMarketAndElection]);
 
   useEffect(() => {
@@ -415,102 +439,129 @@ export function App() {
       />
 
       <main className="mx-auto mt-5 w-full max-w-[1920px] px-3 sm:px-5 lg:px-6">
-        {activeTab === 'dashboard' && (
-          <DashboardView
-            bazaar={bazaar}
-            election={election}
-            completedIds={completedIds}
-            wikiCount={wikiIndex.length}
-            itemsCount={hypixelItems.length}
-            assetMap={assetMap}
-            selectedRank={selectedRank}
-            onChangeRank={setSelectedRank}
-            syncedProfile={syncedProfile}
-            onNavigateTab={setActiveTab}
-            onOpenWiki={setWikiTarget}
-          />
+        {apiOnline === false && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+            <div className="flex items-center gap-2">
+              <WifiOff className="h-4 w-4 shrink-0" />
+              <span>Không kết nối được Hypixel API trực tiếp — đang dùng dữ liệu cục bộ.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadMarketAndElection(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-white/80 px-2.5 py-1 font-semibold text-amber-900 hover:bg-white dark:bg-amber-500/20 dark:text-amber-100 cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Thử kết nối lại</span>
+            </button>
+          </div>
         )}
-        {activeTab === 'profile' && (
-          <PlayerProfileView
-            account={syncedAccount}
-            profile={syncedProfile}
-            onSynced={handlePlayerSynced}
-            onDisconnect={handleDisconnectPlayer}
-          />
-        )}
-        {activeTab === 'map' && (
-          <WorldMapView
-            assetMap={assetMap}
-            islandMaps={islandMaps}
-            fairySouls={fairySouls}
-            collectedFairySouls={collectedFairySouls}
-            onToggleFairySoul={toggleFairySoul}
-            onOpenWiki={setWikiTarget}
-          />
-        )}
-        {activeTab === 'roadmap' && (
-          <RoadmapView
-            completedIds={completedIds}
-            assetMap={assetMap}
-            selectedRank={selectedRank}
-            syncedProfile={syncedProfile}
-            onToggleStep={toggleRoadmapStep}
-            onResetProgress={() => setCompletedIds(new Set())}
-            onImportProgress={(ids) =>
-              setCompletedIds(new Set(ids.filter((id) => VALID_ROADMAP_IDS.has(id))))
+        <ErrorBoundary key={activeTab}>
+          <Suspense
+            fallback={
+              <div className="m3-surface-1 flex items-center justify-center gap-2.5 rounded-2xl p-12 text-sm text-slate-600 dark:text-zinc-300">
+                <Loader2 className="h-4 w-4 animate-spin text-sky-600 dark:text-sky-400" />
+                <span>Đang tải giao diện...</span>
+              </div>
             }
-            onNavigateTab={setActiveTab}
-            onOpenWiki={setWikiTarget}
-          />
-        )}
-        {activeTab === 'quests' && (
-          <QuestsView assetMap={assetMap} onOpenWiki={setWikiTarget} />
-        )}
-        {activeTab === 'encyclopedia' && (
-          <EncyclopediaView
-            wikiIndex={wikiIndex}
-            hypixelItems={hypixelItems}
-            fairySouls={fairySouls}
-            collectedFairySouls={collectedFairySouls}
-            onToggleFairySoul={toggleFairySoul}
-            bazaar={bazaar}
-            assetMap={assetMap}
-            onOpenWiki={setWikiTarget}
-            onNavigateTab={setActiveTab}
-          />
-        )}
-        {activeTab === 'market' && (
-          <MarketView
-            bazaar={bazaar}
-            bazaarUpdatedAt={bazaarUpdatedAt}
-            liveItems={liveItems}
-            assetMap={assetMap}
-            onRefreshBazaar={() => loadMarketAndElection(true)}
-            onOpenWiki={setWikiTarget}
-          />
-        )}
-        {activeTab === 'crafting' && (
-          <CraftingView
-            bazaar={bazaar}
-            assetMap={assetMap}
-            selectedRank={selectedRank}
-            onOpenWiki={setWikiTarget}
-          />
-        )}
-        {activeTab === 'calculators' && (
-          <CalculatorsView
-            bazaar={bazaar}
-            bazaarUpdatedAt={bazaarUpdatedAt}
-            liveItems={liveItems}
-            onRefreshBazaar={() => loadMarketAndElection(true)}
-            assetMap={assetMap}
-            syncedProfile={syncedProfile}
-            onOpenWiki={setWikiTarget}
-          />
-        )}
-        {activeTab === 'events' && (
-          <EventsAndGuidesView assetMap={assetMap} onOpenWiki={setWikiTarget} />
-        )}
+          >
+            {activeTab === 'dashboard' && (
+              <DashboardView
+                bazaar={bazaar}
+                election={election}
+                completedIds={completedIds}
+                wikiCount={wikiIndex.length}
+                itemsCount={hypixelItems.length}
+                assetMap={assetMap}
+                selectedRank={selectedRank}
+                onChangeRank={setSelectedRank}
+                syncedProfile={syncedProfile}
+                onNavigateTab={setActiveTab}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'profile' && (
+              <PlayerProfileView
+                account={syncedAccount}
+                profile={syncedProfile}
+                onSynced={handlePlayerSynced}
+                onDisconnect={handleDisconnectPlayer}
+              />
+            )}
+            {activeTab === 'map' && (
+              <WorldMapView
+                assetMap={assetMap}
+                islandMaps={islandMaps}
+                fairySouls={fairySouls}
+                collectedFairySouls={collectedFairySouls}
+                onToggleFairySoul={toggleFairySoul}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'roadmap' && (
+              <RoadmapView
+                completedIds={completedIds}
+                assetMap={assetMap}
+                selectedRank={selectedRank}
+                syncedProfile={syncedProfile}
+                onToggleStep={toggleRoadmapStep}
+                onResetProgress={() => setCompletedIds(new Set())}
+                onImportProgress={(ids) =>
+                  setCompletedIds(new Set(ids.filter((id) => VALID_ROADMAP_IDS.has(id))))
+                }
+                onNavigateTab={setActiveTab}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'quests' && (
+              <QuestsView assetMap={assetMap} onOpenWiki={setWikiTarget} />
+            )}
+            {activeTab === 'encyclopedia' && (
+              <EncyclopediaView
+                wikiIndex={wikiIndex}
+                hypixelItems={hypixelItems}
+                fairySouls={fairySouls}
+                collectedFairySouls={collectedFairySouls}
+                onToggleFairySoul={toggleFairySoul}
+                bazaar={bazaar}
+                assetMap={assetMap}
+                onOpenWiki={setWikiTarget}
+                onNavigateTab={setActiveTab}
+              />
+            )}
+            {activeTab === 'market' && (
+              <MarketView
+                bazaar={bazaar}
+                bazaarUpdatedAt={bazaarUpdatedAt}
+                liveItems={liveItems}
+                assetMap={assetMap}
+                onRefreshBazaar={() => loadMarketAndElection(true)}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'crafting' && (
+              <CraftingView
+                bazaar={bazaar}
+                assetMap={assetMap}
+                selectedRank={selectedRank}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'calculators' && (
+              <CalculatorsView
+                bazaar={bazaar}
+                bazaarUpdatedAt={bazaarUpdatedAt}
+                liveItems={liveItems}
+                onRefreshBazaar={() => loadMarketAndElection(true)}
+                assetMap={assetMap}
+                syncedProfile={syncedProfile}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'events' && (
+              <EventsAndGuidesView assetMap={assetMap} onOpenWiki={setWikiTarget} />
+            )}
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       <CommandSearchModal
