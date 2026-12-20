@@ -551,7 +551,9 @@ export function CalculatorsView({
                     onChange={(v) => setAiMaxSlots(Number(v))}
                     options={[
                       { value: 1, label: '1 mặt hàng (tập trung vốn)' },
+                      { value: 2, label: '2 mặt hàng (tập trung gọn)' },
                       { value: 3, label: '3 mặt hàng (cân bằng tối ưu)' },
+                      { value: 4, label: '4 mặt hàng (phân bổ rộng)' },
                       { value: 5, label: '5 mặt hàng (đa dạng rủi ro)' },
                     ]}
                   />
