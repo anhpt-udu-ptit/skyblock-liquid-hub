@@ -12,6 +12,7 @@ export type NavTarget =
   | 'profile'
   | 'map'
   | 'roadmap'
+  | 'ai-advisor'
   | 'quests'
   | 'encyclopedia'
   | 'market'
@@ -29,12 +30,13 @@ export interface SubNavItem {
 export const GROUP_SUB_TABS: Partial<Record<MainTabId, SubNavItem[]>> = {
   progression: [
     { id: 'roadmap', label: 'Roadmap' },
+    { id: 'ai-advisor', label: 'AI Cố Vấn' },
     { id: 'quests', label: 'Nhiệm Vụ' },
     { id: 'profile', label: 'Hồ Sơ IGN' },
   ],
   world: [
     { id: 'map', label: 'Bản Đồ & Fairy Souls' },
-    { id: 'events', label: 'Sự Kiện & Skills' },
+    { id: 'events', label: 'Sự Kiện & Cày Cấp' },
   ],
   codex: [
     { id: 'crafting', label: 'Chế Tạo & Trang Bị' },
@@ -75,6 +77,7 @@ export function resolveNavTarget(target: NavTarget): { main: MainTabId; sub?: st
     case 'tools':
       return { main: target };
     case 'roadmap':
+    case 'ai-advisor':
     case 'quests':
     case 'profile':
       return { main: 'progression', sub: target };
@@ -118,6 +121,7 @@ export function parseHashRoute(hash: string): { main: MainTabId; sub?: string } 
     'profile',
     'map',
     'roadmap',
+    'ai-advisor',
     'quests',
     'encyclopedia',
     'market',

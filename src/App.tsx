@@ -78,6 +78,9 @@ const CalculatorsView = lazy(() =>
 const EventsAndGuidesView = lazy(() =>
   import('./features/EventsAndGuidesView').then((m) => ({ default: m.EventsAndGuidesView }))
 );
+const AiAdvisorView = lazy(() =>
+  import('./features/AiAdvisorView').then((m) => ({ default: m.AiAdvisorView }))
+);
 
 const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
 const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
@@ -671,6 +674,15 @@ export function App() {
                 onOpenWiki={setWikiTarget}
               />
             )}
+            {activeTab === 'progression' && subTabs.progression === 'ai-advisor' && (
+              <AiAdvisorView
+                syncedProfile={syncedProfile}
+                election={election}
+                bazaar={bazaar}
+                onNavigateTab={navigateTo}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
             {activeTab === 'progression' && subTabs.progression === 'quests' && (
               <QuestsView assetMap={assetMap} onOpenWiki={setWikiTarget} />
             )}
@@ -700,7 +712,11 @@ export function App() {
               />
             )}
             {activeTab === 'world' && subTabs.world === 'events' && (
-              <EventsAndGuidesView assetMap={assetMap} onOpenWiki={setWikiTarget} />
+              <EventsAndGuidesView
+                assetMap={assetMap}
+                onOpenWiki={setWikiTarget}
+                onNavigateTab={navigateTo}
+              />
             )}
             {activeTab === 'codex' && subTabs.codex === 'crafting' && (
               <CraftingView

@@ -1,0 +1,742 @@
+import type { ElectionData, BazaarProduct } from './hypixelApi.ts';
+import type { SyncedPlayerProfile } from './playerApi.ts';
+import type { NavTarget } from './navigation.ts';
+import { SKILL_GUIDES } from '../data/skillsAndStats.ts';
+import { COLLECTION_SPEED_GUIDES, CORE_UPGRADE_GUIDES } from '../data/fastUpgradeGuides.ts';
+
+export type UpgradeFocusGoal = 'balanced' | 'combat_dungeon' | 'money' | 'skyblock_xp';
+
+export interface AdvisorPlayerState {
+  skyblockLevel: number;
+  coins: number;
+  magicalPower: number;
+  catacombsLevel: number;
+  hotmLevel: number;
+  mithrilPowder: number;
+  gemstonePowder: number;
+  gardenLevel: number;
+  fairySouls: number;
+  uniqueMinions: number;
+  cookieActive: boolean;
+  skills: Record<string, number>;
+  slayers: Record<string, number>;
+  focusGoal: UpgradeFocusGoal;
+}
+
+export interface PillarHealth {
+  id: 'skills' | 'mp' | 'collections_minions' | 'combat_slayer_cata' | 'mining_garden' | 'foundations_xp';
+  label: string;
+  score: number;
+  status: 'Tốt' | 'Cần cải thiện' | 'Nút cổ chai';
+  summary: string;
+}
+
+export interface AiUpgradeRecommendation {
+  id: string;
+  pillar: PillarHealth['id'];
+  priority: 'S' | 'A' | 'B';
+  roiScore: number;
+  title: string;
+  currentLabel: string;
+  targetLabel: string;
+  whyNow: string;
+  estCost: string;
+  estTime: string;
+  expectedGain: string;
+  fastestSteps: string[];
+  mayorSynergy: string | null;
+  quickJumpTab?: NavTarget;
+}
+
+export interface AiUpgradeAnalysis {
+  overallScore: number;
+  pillars: PillarHealth[];
+  recommendations: AiUpgradeRecommendation[];
+  quickWins: string[];
+  bottlenecks: string[];
+  activeMayor: string | null;
+}
+
+export interface AdvisorQaMatch {
+  id: string;
+  sourceType: 'Đề xuất AI' | 'Skill Guide' | 'Collection' | 'Hệ thống cốt lõi';
+  title: string;
+  subtitle: string;
+  steps: string[];
+  quickJumpTab?: NavTarget;
+  wikiTitle?: string;
+}
+
+export const STAGE_PRESETS: Array<{
+  id: string;
+  label: string;
+  state: Omit<AdvisorPlayerState, 'focusGoal'>;
+}> = [
+  {
+    id: 'beginner',
+    label: 'Mới bắt đầu (Lv.15)',
+    state: {
+      skyblockLevel: 15,
+      coins: 500_000,
+      magicalPower: 45,
+      catacombsLevel: 0,
+      hotmLevel: 1,
+      mithrilPowder: 0,
+      gemstonePowder: 0,
+      gardenLevel: 1,
+      fairySouls: 25,
+      uniqueMinions: 8,
+      cookieActive: false,
+      skills: { combat: 10, mining: 8, farming: 6, foraging: 5, fishing: 4, enchanting: 6, alchemy: 2, taming: 8, carpentry: 2 },
+      slayers: { zombie: 1, spider: 0, wolf: 0, enderman: 0, blaze: 0, vampire: 0 },
+    },
+  },
+  {
+    id: 'early_mid',
+    label: 'Early-Mid (Lv.65)',
+    state: {
+      skyblockLevel: 65,
+      coins: 12_000_000,
+      magicalPower: 190,
+      catacombsLevel: 12,
+      hotmLevel: 4,
+      mithrilPowder: 120_000,
+      gemstonePowder: 50_000,
+      gardenLevel: 6,
+      fairySouls: 110,
+      uniqueMinions: 16,
+      cookieActive: false,
+      skills: { combat: 22, mining: 24, farming: 18, foraging: 12, fishing: 10, enchanting: 26, alchemy: 14, taming: 22, carpentry: 15 },
+      slayers: { zombie: 4, spider: 3, wolf: 3, enderman: 0, blaze: 0, vampire: 0 },
+    },
+  },
+  {
+    id: 'mid',
+    label: 'Mid Game (Lv.130)',
+    state: {
+      skyblockLevel: 130,
+      coins: 85_000_000,
+      magicalPower: 410,
+      catacombsLevel: 24,
+      hotmLevel: 6,
+      mithrilPowder: 850_000,
+      gemstonePowder: 650_000,
+      gardenLevel: 9,
+      fairySouls: 185,
+      uniqueMinions: 21,
+      cookieActive: true,
+      skills: { combat: 36, mining: 38, farming: 31, foraging: 19, fishing: 19, enchanting: 48, alchemy: 24, taming: 38, carpentry: 28 },
+      slayers: { zombie: 7, spider: 6, wolf: 6, enderman: 3, blaze: 0, vampire: 0 },
+    },
+  },
+  {
+    id: 'late',
+    label: 'Late Game (Lv.210)',
+    state: {
+      skyblockLevel: 210,
+      coins: 450_000_000,
+      magicalPower: 760,
+      catacombsLevel: 33,
+      hotmLevel: 8,
+      mithrilPowder: 4_200_000,
+      gemstonePowder: 4_800_000,
+      gardenLevel: 12,
+      fairySouls: 240,
+      uniqueMinions: 26,
+      cookieActive: true,
+      skills: { combat: 50, mining: 54, farming: 46, foraging: 29, fishing: 31, enchanting: 60, alchemy: 40, taming: 52, carpentry: 42 },
+      slayers: { zombie: 8, spider: 7, wolf: 7, enderman: 6, blaze: 2, vampire: 3 },
+    },
+  },
+];
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function fmtCompactCoins(v: number): string {
+  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2)}B`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(0)}k`;
+  return Math.round(v).toLocaleString('en-US');
+}
+
+export function advisorStateFromProfile(
+  profile: SyncedPlayerProfile | null,
+  focusGoal: UpgradeFocusGoal = 'balanced'
+): AdvisorPlayerState {
+  if (!profile) {
+    return {
+      ...STAGE_PRESETS[1].state,
+      focusGoal,
+    };
+  }
+  const skills: Record<string, number> = {};
+  for (const s of profile.skills) {
+    skills[s.key.toLowerCase()] = s.level;
+  }
+  const slayers: Record<string, number> = {};
+  for (const sl of profile.slayers) {
+    slayers[sl.key.toLowerCase()] = sl.level;
+  }
+  return {
+    skyblockLevel: profile.skyblockLevel,
+    coins: Math.max(0, Math.round(profile.purse + profile.bankBalance)),
+    magicalPower: profile.magicalPower,
+    catacombsLevel: profile.catacombsLevel,
+    hotmLevel: profile.hotmLevel,
+    mithrilPowder: profile.mithrilPowder,
+    gemstonePowder: profile.gemstonePowder,
+    gardenLevel: profile.gardenLevel,
+    fairySouls: profile.fairySoulsCollected,
+    uniqueMinions: profile.uniqueMinionsCount,
+    cookieActive: profile.cookieBuffActive,
+    skills,
+    slayers,
+    focusGoal,
+  };
+}
+
+function goalBoost(pillar: PillarHealth['id'], goal: UpgradeFocusGoal): number {
+  if (goal === 'combat_dungeon') {
+    if (pillar === 'combat_slayer_cata') return 14;
+    if (pillar === 'mp') return 12;
+    return 0;
+  }
+  if (goal === 'money') {
+    if (pillar === 'mining_garden') return 14;
+    if (pillar === 'collections_minions') return 10;
+    return 0;
+  }
+  if (goal === 'skyblock_xp') {
+    if (pillar === 'foundations_xp') return 14;
+    if (pillar === 'skills') return 10;
+    return 0;
+  }
+  return 0;
+}
+
+export function analyzePlayerUpgrades(
+  state: AdvisorPlayerState,
+  election?: ElectionData | null,
+  bazaar?: Record<string, BazaarProduct>
+): AiUpgradeAnalysis {
+  const mayor = election?.mayorName ?? null;
+  const sk = (k: string) => state.skills[k] ?? 0;
+  const sl = (k: string) => state.slayers[k] ?? 0;
+
+  const cookiePrice = bazaar?.['BOOSTER_COOKIE']?.buyPrice ?? 0;
+  const enchCanePrice = bazaar?.['ENCHANTED_SUGAR_CANE']?.buyPrice ?? 0;
+
+  // Target Magical Power relative to progression
+  const targetMp =
+    state.skyblockLevel >= 200
+      ? 900
+      : state.skyblockLevel >= 120
+      ? 600
+      : state.skyblockLevel >= 60
+      ? 350
+      : 180;
+
+  // Pillar scores (0..100)
+  const coreSkillAvg = (sk('combat') + sk('mining') + sk('farming') + sk('enchanting') + sk('taming')) / 5;
+  const skillsScore = clamp(Math.round((coreSkillAvg / 55) * 100), 0, 100);
+  const mpScore = clamp(Math.round((state.magicalPower / targetMp) * 100), 0, 100);
+  const collMinionScore = clamp(Math.round((state.uniqueMinions / 25) * 100), 0, 100);
+  const combatSlayerScore = clamp(
+    Math.round(
+      (Math.min(35, state.catacombsLevel) / 35) * 45 +
+        (Math.min(45, sk('combat')) / 45) * 30 +
+        (Math.min(25, sl('zombie') + sl('spider') + sl('wolf') + sl('enderman')) / 25) * 25
+    ),
+    0,
+    100
+  );
+  const miningGardenScore = clamp(
+    Math.round(
+      (Math.min(7, state.hotmLevel) / 7) * 35 +
+        (Math.min(4_000_000, state.mithrilPowder) / 4_000_000) * 20 +
+        (Math.min(4_000_000, state.gemstonePowder) / 4_000_000) * 20 +
+        (Math.min(10, state.gardenLevel) / 10) * 25
+    ),
+    0,
+    100
+  );
+  const foundationsScore = clamp(
+    Math.round((Math.min(230, state.fairySouls) / 230) * 65 + (state.cookieActive ? 25 : 0) + (Math.min(200, state.skyblockLevel) / 200) * 10),
+    0,
+    100
+  );
+
+  const mkStatus = (score: number): PillarHealth['status'] =>
+    score >= 75 ? 'Tốt' : score >= 45 ? 'Cần cải thiện' : 'Nút cổ chai';
+
+  const pillars: PillarHealth[] = [
+    {
+      id: 'mp',
+      label: 'Magical Power',
+      score: mpScore,
+      status: mkStatus(mpScore),
+      summary: `${state.magicalPower} / ${targetMp} MP khuyến nghị`,
+    },
+    {
+      id: 'skills',
+      label: 'Kỹ Năng & Wisdom',
+      score: skillsScore,
+      status: mkStatus(skillsScore),
+      summary: `TB 5 skill chính: Lv.${coreSkillAvg.toFixed(1)}`,
+    },
+    {
+      id: 'collections_minions',
+      label: 'Collections & Minions',
+      score: collMinionScore,
+      status: mkStatus(collMinionScore),
+      summary: `${state.uniqueMinions} Minion Slots / mốc 25`,
+    },
+    {
+      id: 'combat_slayer_cata',
+      label: 'Combat, Slayer & Dungeon',
+      score: combatSlayerScore,
+      status: mkStatus(combatSlayerScore),
+      summary: `Combat ${sk('combat')} • Cata ${state.catacombsLevel} • Eman ${sl('enderman')}`,
+    },
+    {
+      id: 'mining_garden',
+      label: 'Mining HOTM & Garden',
+      score: miningGardenScore,
+      status: mkStatus(miningGardenScore),
+      summary: `HOTM ${state.hotmLevel} • Garden ${state.gardenLevel}`,
+    },
+    {
+      id: 'foundations_xp',
+      label: 'SkyBlock XP & Nền Tảng',
+      score: foundationsScore,
+      status: mkStatus(foundationsScore),
+      summary: `${state.fairySouls} Fairy Souls • Cookie: ${state.cookieActive ? 'Bật' : 'Tắt'}`,
+    },
+  ];
+
+  const overallScore = Math.round(pillars.reduce((s, p) => s + p.score, 0) / pillars.length);
+
+  const recs: AiUpgradeRecommendation[] = [];
+
+  // 1. Booster Cookie & Dailies
+  if (!state.cookieActive) {
+    const costLabel = cookiePrice > 0 ? `~${fmtCompactCoins(cookiePrice)} coins / 4 ngày (hoặc 2 cái miễn phí từ Elizabeth)` : 'Miễn phí 2 cái đầu tại Elizabeth / mua BZ';
+    recs.push({
+      id: 'booster-cookie',
+      pillar: 'foundations_xp',
+      priority: 'S',
+      roiScore: 86 + goalBoost('foundations_xp', state.focusGoal),
+      title: 'Bật Booster Cookie + God Potion (+25 Wisdom mọi Skill)',
+      currentLabel: 'Chưa có buff Cookie',
+      targetLabel: 'Duy trì Cookie + God Pot 24/7',
+      whyNow: 'Tăng +25 Skill Wisdom, giữ nguyên tiền khi chết, mở /bz & /ah mọi lúc và sinh lời lại bằng Bits!',
+      estCost: costLabel,
+      estTime: '2 phút',
+      expectedGain: '+25 Wisdom • +15 Magic Find • Hoàn vốn ~70–100% qua Bits',
+      fastestSteps: [
+        'Nhận Booster Cookie miễn phí từ Elizabeth (Hub 2, 72, -104) và Brigette (-5, 72, -110) nếu chưa nhận.',
+        'Đổi Bits lấy God Potion / Kismet Feather theo máy tính Cookie ROI để thu hồi vốn.',
+      ],
+      mayorSynergy: mayor === 'Derpy' ? 'Derpy đang làm Mayor — bật Cookie ngay để cộng dồn +50% XP!' : null,
+      quickJumpTab: 'tools',
+    });
+  }
+
+  // 2. Enchanting daily Experimentation Table
+  if (sk('enchanting') < 60) {
+    const gap = 60 - sk('enchanting');
+    recs.push({
+      id: 'enchanting-60',
+      pillar: 'skills',
+      priority: sk('enchanting') < 45 ? 'S' : 'A',
+      roiScore: clamp(78 + Math.round(gap * 0.35) + goalBoost('skills', state.focusGoal), 55, 99),
+      title: 'Lên Enchanting 60 qua Experimentation Table mỗi ngày',
+      currentLabel: `Enchanting Lv.${sk('enchanting')}`,
+      targetLabel: 'Enchanting Lv.60',
+      whyNow: 'Chỉ mất 2 phút/ngày nhưng là cách dễ nhất tăng Ability Damage, Intelligence, Taming XP và rớt sách T6/T7 bán kiếm lời.',
+      estCost: 'Gần như miễn phí (chỉ cần EXP Bottles + Guardian Pet)',
+      estTime: '2 phút/ngày',
+      expectedGain: `+${gap * 2} Intelligence • +${(gap * 0.5).toFixed(1)}% Ability Damage`,
+      fastestSteps: [
+        'Đeo Epic/Legendary Guardian Pet (+30% Enchanting Wisdom) trước khi mở Experimentation Table.',
+        'Chơi Chronomatron & Ultrasequencer lấy lượt lật rồi lật Superpairs; dùng Bits reset thêm 2 lượt nếu muốn max siêu tốc.',
+      ],
+      mayorSynergy: mayor === 'Derpy' ? 'Derpy +50% XP: reset full 3 lượt mỗi ngày!' : null,
+      quickJumpTab: 'events',
+    });
+  }
+
+  // 3. Magical Power bottleneck
+  if (state.magicalPower < targetMp) {
+    const gap = targetMp - state.magicalPower;
+    recs.push({
+      id: 'mp-upgrade',
+      pillar: 'mp',
+      priority: state.magicalPower < targetMp * 0.72 ? 'S' : 'A',
+      roiScore: clamp(80 + Math.round((gap / targetMp) * 28) + goalBoost('mp', state.focusGoal), 60, 100),
+      title: `Đẩy Magical Power lên ${targetMp}+ (mở rộng Redstone Collection)`,
+      currentLabel: `${state.magicalPower} MP`,
+      targetLabel: `${targetMp} MP (+${gap} MP)`,
+      whyNow: 'Sức mạnh sát thương & Attack Speed phụ thuộc trực tiếp vào Magical Power — nâng MP cho lợi ích lớn hơn đổi vũ khí đắt tiền.',
+      estCost: gap > 250 ? '15M–60M (rẻ nhất trước)' : '5M–25M',
+      estTime: '20–45 phút đi gom',
+      expectedGain: '+20–45% DPS & mở thêm Tuning Points',
+      fastestSteps: [
+        'Kiểm tra Redstone Collection & đặt Redstone Minion nếu túi Accessory Bag sắp đầy.',
+        'Lấy hết Talisman miễn phí (Village/Mine Affinity, Intimidation, Campfire Badge, Melody’s Hair, Pig’s Foot).',
+        'Mua Talisman mới theo tỷ lệ Coins/MP thấp nhất, tránh trùng dòng. Chọn Power Stone Silky / Itchy / Sighted tại Maxwell.',
+      ],
+      mayorSynergy: null,
+      quickJumpTab: 'tools',
+    });
+  }
+
+  // 4. Minion Slots & Redstone Collection
+  if (state.uniqueMinions < 22) {
+    recs.push({
+      id: 'minion-slots-redstone',
+      pillar: 'collections_minions',
+      priority: state.uniqueMinions < 18 ? 'S' : 'A',
+      roiScore: clamp(74 + (22 - state.uniqueMinions) * 2 + goalBoost('collections_minions', state.focusGoal), 55, 97),
+      title: 'Mở nhanh Minion Slots lên 22+ & Max Redstone Collection',
+      currentLabel: `${state.uniqueMinions} Slots`,
+      targetLabel: '22+ Minion Slots',
+      whyNow: 'Tăng thu nhập thụ động offline mỗi ngày và mở khóa tối đa Accessory Bag từ Redstone Collection.',
+      estCost: '3M–10M (nguyên liệu Bazaar T1→T4)',
+      estTime: '15–30 phút craft',
+      expectedGain: `+${22 - state.uniqueMinions} slot sản xuất thụ động vĩnh viễn`,
+      fastestSteps: [
+        'Vào Elizabeth (2, 72, -104) nâng cấp miễn phí "Minion Slots" (tối đa +5 slot).',
+        'Mua nguyên liệu từ Bazaar craft lần lượt các Minion rẻ (Farming, Mining, Wood) từ Tier 1 → Tier 4.',
+        'Gắn Super Compactor 3000 + Enchanted Lava Bucket + Diamond Spreading cho toàn bộ dàn.',
+      ],
+      mayorSynergy: mayor === 'Derpy' ? 'Derpy đang bật (+100% sản lượng Minion)! Thu hoạch thường xuyên!' : null,
+      quickJumpTab: 'events',
+    });
+  }
+
+  // 5. Fairy Souls
+  if (state.fairySouls < 200) {
+    recs.push({
+      id: 'fairy-souls-xp',
+      pillar: 'foundations_xp',
+      priority: state.fairySouls < 120 ? 'S' : 'A',
+      roiScore: clamp(72 + Math.round(((200 - state.fairySouls) / 200) * 25) + goalBoost('foundations_xp', state.focusGoal), 50, 96),
+      title: 'Thu thập Fairy Souls lên 200+ (SkyBlock XP & Backpack miễn phí)',
+      currentLabel: `${state.fairySouls} Fairy Souls`,
+      targetLabel: '200+ / 293 Souls',
+      whyNow: 'Mỗi 5 Fairy Souls đổi tại Tia (Hub Wilderness) cho SkyBlock XP (+5 Health/cấp) và mở thêm ô Backpack miễn phí.',
+      estCost: '0 coins (Miễn phí 100%)',
+      estTime: '30–60 phút theo bản đồ',
+      expectedGain: `+${Math.round((200 - state.fairySouls) / 5) * 10} SB XP + slot Backpack`,
+      fastestSteps: [
+        'Mở tab Bản Đồ & Fairy Souls trong web để lọc từng đảo (Hub, Spider’s Den, The End, Dwarven Mines...).',
+        'Cầm AOTE + Grappling Hook đi theo cụm tọa độ rồi quay lại NPC Tia ở Hub đổi thưởng.',
+      ],
+      mayorSynergy: null,
+      quickJumpTab: 'map',
+    });
+  }
+
+  // 6. Combat 24 / Catacombs 24
+  if (sk('combat') < 24 || state.catacombsLevel < 24) {
+    const needCombat = sk('combat') < 24;
+    recs.push({
+      id: 'combat-cata-24',
+      pillar: 'combat_slayer_cata',
+      priority: needCombat ? 'S' : 'A',
+      roiScore: clamp(76 + (needCombat ? 12 : 4) + goalBoost('combat_slayer_cata', state.focusGoal), 55, 99),
+      title: needCombat
+        ? 'Lên Combat 24 (mở Crimson Isle) & đẩy Catacombs'
+        : 'Đẩy Catacombs lên 24 (mở khóa F7 & Wither Armor)',
+      currentLabel: `Combat ${sk('combat')} • Cata ${state.catacombsLevel}`,
+      targetLabel: needCombat ? 'Combat 24 • Cata 14+' : 'Catacombs 24 (F7)',
+      whyNow: needCombat
+        ? 'Combat 24 mở khóa Crimson Isle, Kuudra và vô số trang bị giữa/cuối game.'
+        : 'Catacombs 24 mở khóa F7 — chìa khóa để mặc Necron’s Armor, Storm’s Armor và dùng Hyperion.',
+      estCost: '10M–30M (Shadow Assassin / Dragon Armor)',
+      estTime: '2–5 giờ',
+      expectedGain: needCombat ? 'Mở Crimson Isle + tăng 20% sát thương mob' : 'Mở F7 + Wither Armor Endgame',
+      fastestSteps: needCombat
+        ? [
+            'Đánh Enderman / Bruiser ở The End kết hợp Bestiary Milestones để nhận hàng triệu Combat XP miễn phí.',
+            'Đeo Wolf Pet (+30% Combat Wisdom) và Enchant Champion lên vũ khí chính.',
+          ]
+        : [
+            'Chạy F5/F6 (hoặc F6 Rose Run) với Shadow Assassin Armor + Livid Dagger / Bouquet of Lies.',
+            'Canh Mayor Paul (+10 điểm Dungeon) để đi S+ dễ dàng hơn.',
+          ],
+      mayorSynergy: mayor === 'Paul' ? 'Paul đang làm Mayor — chạy Dungeon ngay để lên Cata siêu nhanh!' : null,
+      quickJumpTab: 'roadmap',
+    });
+  }
+
+  // 7. HOTM & Powder Mining
+  if (state.hotmLevel < 7 || state.gemstonePowder < 3_000_000 || state.mithrilPowder < 2_000_000) {
+    const needHotm = state.hotmLevel < 7;
+    recs.push({
+      id: 'hotm-powder-path',
+      pillar: 'mining_garden',
+      priority: state.hotmLevel < 7 ? 'A' : 'A',
+      roiScore: clamp((needHotm ? 72 : 76) + goalBoost('mining_garden', state.focusGoal), 55, 98),
+      title: needHotm
+        ? 'Đẩy Heart of the Mountain lên HOTM 7 bằng Daily Commissions'
+        : 'Cày Powder lên 4M Mithril / 4M Gemstone (bắt buộc để Mining giàu)',
+      currentLabel: `HOTM ${state.hotmLevel} • ${(state.mithrilPowder / 1e6).toFixed(1)}M / ${(state.gemstonePowder / 1e6).toFixed(1)}M`,
+      targetLabel: needHotm ? 'HOTM 7' : '4M Mithril • 4M Gemstone Powder',
+      whyNow: needHotm
+        ? 'HOTM 7 mở perk Powder Buff & Great Explorer — nền tảng kiếm 25M–50M+/h từ Mining.'
+        : 'Powder thấp khiến Mining chậm hơn 2–3× dù bạn cầm Divan Armor.',
+      estCost: 'Jungle Pickaxe (~2M) + Mineral Armor (~3M)',
+      estTime: needHotm ? '3–5 ngày Daily Comm / 4–6h Nucleus' : '5–10 giờ mở rương Jungle',
+      expectedGain: 'Mở nguồn tiền 25M–50M+/h ổn định nhất game',
+      fastestSteps: needHotm
+        ? [
+            'Làm đủ 4 Daily Commissions mỗi ngày ở Dwarven Mines / Crystal Hollows (Silverfish Pet).',
+            'Kết hợp chạy Crystal Nucleus Runs để kéo HOTM XP nhanh gấp 3.',
+          ]
+        : [
+            'Nâng max Great Explorer (Lv.20) + Mole + Powder Buff trong cây HOTM.',
+            'Cầm Jungle Pickaxe đào hard stone trong Jungle (Crystal Hollows) để mở rương & bán kèm Sludge Juice.',
+          ],
+      mayorSynergy: mayor === 'Cole' ? 'Cole (Mining Fiesta) đang chạy — ưu tiên Mining ngay!' : null,
+      quickJumpTab: 'events',
+    });
+  }
+
+  // 8. Garden & Farming
+  if (state.gardenLevel < 10 || sk('farming') < 35) {
+    recs.push({
+      id: 'garden-farming-fast',
+      pillar: 'mining_garden',
+      priority: 'A',
+      roiScore: clamp(66 + goalBoost('mining_garden', state.focusGoal), 48, 92),
+      title: 'Phát triển The Garden & lên Farming 40 (Fermento Armor)',
+      currentLabel: `Garden Lv.${state.gardenLevel} • Farming Lv.${sk('farming')}`,
+      targetLabel: 'Garden 10+ • Farming 40',
+      whyNow: 'Farming là nguồn tiền ổn định, an toàn, ít tập trung và dễ nâng cấp theo từng bậc giáp Melon → Cropie → Squash → Fermento.',
+      estCost: '2M–15M (dụng cụ SkyMart + Melon Armor)',
+      estTime: '2–6 giờ trên Superfarm',
+      expectedGain: '10M–18M+/h + nhiều HP & Farming Fortune vĩnh viễn',
+      fastestSteps: [
+        'Farm Mushroom bằng Fungi Cutter + Rabbit Pet để kéo nhanh Farming Lv.40.',
+        'Phục vụ mọi Visitor giá rẻ để gom Copper mua nâng cấp ở SkyMart (0, 72, 0).',
+      ],
+      mayorSynergy: mayor === 'Finnegan' ? 'Finnegan đang tại vị — cực kỳ lợi cho Contest & Visitors!' : null,
+      quickJumpTab: 'events',
+    });
+  }
+
+  // 9. Slayers milestones (Eman 5 for Juju, Sven 6 for Mana Flux)
+  if (sl('wolf') < 6 || sl('enderman') < 5) {
+    const needSven = sl('wolf') < 6;
+    recs.push({
+      id: 'slayer-milestones',
+      pillar: 'combat_slayer_cata',
+      priority: mayor === 'Aatrox' ? 'S' : 'B',
+      roiScore: clamp((mayor === 'Aatrox' ? 84 : 62) + goalBoost('combat_slayer_cata', state.focusGoal), 45, 96),
+      title: needSven
+        ? 'Cày Sven 6 (mở Mana Flux Power Orb & Auto-Slayer)'
+        : 'Đẩy Voidgloom Eman 5 (mở khóa Juju Shortbow)',
+      currentLabel: `Rev ${sl('zombie')} • Tara ${sl('spider')} • Sven ${sl('wolf')} • Eman ${sl('enderman')}`,
+      targetLabel: needSven ? 'Rev 6 • Tara 6 • Sven 6' : 'Eman 5 (Juju Shortbow)',
+      whyNow: needSven
+        ? 'Đủ Lv 6 cả 3 boss đầu sẽ mở Auto-Slayer và Mana Flux Power Orb giúp sống sót tốt hơn hẳn.'
+        : 'Juju Shortbow là cung meta dọn phòng Dungeon F5–F7 rẻ và mạnh nhất.',
+      estCost: mayor === 'Aatrox' ? 'Giảm 50% phí gọi boss!' : 'Chờ kỳ Aatrox để tiết kiệm',
+      estTime: '2–4 giờ',
+      expectedGain: needSven ? 'Auto-Slayer + Mana Flux Power Orb' : 'Mở khóa Juju Shortbow',
+      fastestSteps: [
+        'Dùng Wolf Pet (+30% Combat Wisdom) khi farm mob gọi boss, Autopet đổi pet đánh boss.',
+        needSven
+          ? 'Farm Sven dưới hồ nước Howling Cave (The Park) để hạn chế bị boss đẩy.'
+          : 'Mặc Final Destination Armor + Voidedge Katana + Wand of Atonement để solo T2–T3.',
+      ],
+      mayorSynergy: mayor === 'Aatrox' ? 'Aatrox đang làm Mayor — thời điểm vàng cày Slayer!' : null,
+      quickJumpTab: 'quests',
+    });
+  }
+
+  // 10. Alchemy 50 (Skyrockets to Priority S under Derpy!)
+  if (sk('alchemy') < 50) {
+    const caneNote = enchCanePrice > 0 ? `Enchanted Sugar Cane hiện tại ~${fmtCompactCoins(enchCanePrice)}/cái` : 'Canh giá Enchanted Sugar Cane rẻ trên BZ';
+    recs.push({
+      id: 'alchemy-50',
+      pillar: 'skills',
+      priority: mayor === 'Derpy' ? 'S' : 'B',
+      roiScore: clamp((mayor === 'Derpy' ? 91 : 52) + goalBoost('skills', state.focusGoal), 40, 98),
+      title: 'Lên Alchemy 50 nhanh trong 20 phút (cày kèm Pet bán lại)',
+      currentLabel: `Alchemy Lv.${sk('alchemy')}`,
+      targetLabel: 'Alchemy Lv.50',
+      whyNow:
+        mayor === 'Derpy'
+          ? 'DERPY ĐANG BẬT +50% XP — đây là thời điểm duy nhất nên bung tiền lên Alchemy 50!'
+          : 'Pha Speed Potion bằng Enchanted Sugar Cane vừa lên Alchemy 50 vừa kéo 3 Sheep Pet lên Lv.100 bán lại gỡ vốn.',
+      estCost: `${caneNote} (thường đợi Derpy giảm 35–40% phí)`,
+      estTime: '20–30 phút pha chế',
+      expectedGain: `+${(50 - sk('alchemy')) * 2} Intelligence + Skill Average + SB XP`,
+      fastestSteps: [
+        'Nâng Spider Slayer Lv.8 (+10% Alchemy Wisdom) nếu có thể trước khi pha.',
+        'Đặt 1 Sheep Pet chính + 2 Sheep Pet gắn Exp Share để cày cấp Pet bán lại trên AH gỡ 60–80% chi phí.',
+      ],
+      mayorSynergy: mayor === 'Derpy' ? 'Derpy +50% Skill XP đang hoạt động!' : 'Mẹo: tích sẵn nguyên liệu, chờ Derpy làm Mayor mới pha.',
+      quickJumpTab: 'events',
+    });
+  }
+
+  // 11. Foraging (Galatea) & Fishing (Lava)
+  if (sk('foraging') < 20 || sk('fishing') < 27) {
+    recs.push({
+      id: 'foraging-fishing-gap',
+      pillar: 'skills',
+      priority: mayor === 'Marina' ? 'A' : 'B',
+      roiScore: clamp((mayor === 'Marina' ? 76 : 56) + goalBoost('skills', state.focusGoal), 40, 90),
+      title: 'Kéo nhanh Foraging (Galatea) & Fishing 27 (Lava Fishing)',
+      currentLabel: `Foraging ${sk('foraging')} • Fishing ${sk('fishing')}`,
+      targetLabel: 'Foraging 25+ • Fishing 27+',
+      whyNow: 'Foraging 12 mở đảo Galatea (Fig & Mangrove cho XP gấp 3 lần); Fishing 27 mở Lava Fishing ở Crimson Isle (lãi cao nhất).',
+      estCost: 'Treecapitator (~2M) • Rod of the Sea / Backwater Bayou setup',
+      estTime: '2–5 giờ',
+      expectedGain: '+Strength, +Health, +SB XP và mở vùng mới',
+      fastestSteps: [
+        'Foraging: chặt Dark Oak lên 12 → sang đảo Galatea làm Hina’s Chapters (Fig/Mangrove Log) + Foraging Wisdom Boosters.',
+        'Fishing: câu ở Backwater Bayou trong vòng Hotspot với Squid/Ammonite Pet + Expertise.',
+      ],
+      mayorSynergy: mayor === 'Marina' ? 'Marina đang bật (+15 SCC & +50 Fishing Wisdom) — đi câu ngay!' : null,
+      quickJumpTab: 'tools',
+    });
+  }
+
+  recs.sort((a, b) => b.roiScore - a.roiScore);
+
+  const bottlenecks = pillars
+    .filter((p) => p.score < 50)
+    .sort((a, b) => a.score - b.score)
+    .map((p) => `${p.label} (${p.score}/100): ${p.summary}`);
+
+  const quickWins = recs.slice(0, 3).map((r) => `${r.title} (${r.estTime})`);
+
+  return {
+    overallScore,
+    pillars,
+    recommendations: recs,
+    quickWins,
+    bottlenecks,
+    activeMayor: mayor,
+  };
+}
+
+function normalizeVi(raw: string): string {
+  return raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
+export function answerUpgradeQuestion(
+  query: string,
+  _state: AdvisorPlayerState,
+  analysis: AiUpgradeAnalysis
+): AdvisorQaMatch[] {
+  const q = normalizeVi(query);
+  if (!q) return [];
+  const terms = q.split(/\s+/).filter((t) => t.length >= 2);
+  if (terms.length === 0) return [];
+
+  const scored: Array<{ score: number; match: AdvisorQaMatch }> = [];
+
+  for (const r of analysis.recommendations) {
+    const hay = normalizeVi(`${r.title} ${r.whyNow} ${r.fastestSteps.join(' ')}`);
+    let score = hay.includes(q) ? 10 : 0;
+    for (const t of terms) if (hay.includes(t)) score += 3;
+    if (score > 0) {
+      scored.push({
+        score: score + (r.priority === 'S' ? 2 : 0),
+        match: {
+          id: `rec-${r.id}`,
+          sourceType: 'Đề xuất AI',
+          title: r.title,
+          subtitle: `${r.currentLabel} → ${r.targetLabel} • Ưu tiên ${r.priority}`,
+          steps: r.fastestSteps,
+          quickJumpTab: r.quickJumpTab,
+        },
+      });
+    }
+  }
+
+  for (const c of COLLECTION_SPEED_GUIDES) {
+    const hay = normalizeVi(`${c.name} collection ${c.keyUnlocks} ${c.fastestMethod} ${c.proTip}`);
+    let score = hay.includes(q) ? 10 : 0;
+    for (const t of terms) if (hay.includes(t)) score += 3;
+    if (score > 0) {
+      scored.push({
+        score,
+        match: {
+          id: `col-${c.id}`,
+          sourceType: 'Collection',
+          title: `Collection: ${c.name} (${c.targetTier})`,
+          subtitle: `${c.priority} • Thời gian: ${c.estTime}`,
+          steps: [
+            `Mở khóa: ${c.keyUnlocks}`,
+            `Nhanh nhất: ${c.fastestMethod}`,
+            `Minion: ${c.minionSetup}`,
+          ],
+          wikiTitle: c.wikiTitle,
+        },
+      });
+    }
+  }
+
+  for (const g of CORE_UPGRADE_GUIDES) {
+    const hay = normalizeVi(`${g.title} ${g.summary} ${g.fastestSteps.join(' ')}`);
+    let score = hay.includes(q) ? 10 : 0;
+    for (const t of terms) if (hay.includes(t)) score += 3;
+    if (score > 0) {
+      scored.push({
+        score,
+        match: {
+          id: `core-${g.id}`,
+          sourceType: 'Hệ thống cốt lõi',
+          title: g.title,
+          subtitle: `${g.quickTarget} • Ưu tiên ${g.priority}`,
+          steps: g.fastestSteps.slice(0, 3),
+          quickJumpTab: g.quickJumpTab,
+          wikiTitle: g.wikiTitle,
+        },
+      });
+    }
+  }
+
+  for (const s of SKILL_GUIDES) {
+    const hay = normalizeVi(`${s.name} skill ${s.earlyMethod} ${s.midLateMethod} ${s.wisdomSources} ${s.proTips.join(' ')}`);
+    let score = hay.includes(q) ? 10 : 0;
+    for (const t of terms) if (hay.includes(t)) score += 3;
+    if (score > 0) {
+      scored.push({
+        score,
+        match: {
+          id: `skill-${s.key}`,
+          sourceType: 'Skill Guide',
+          title: `Skill: ${s.name} (Max Lv.${s.maxLevel})`,
+          subtitle: `XP/giờ ước tính: ${s.xpPerHour}`,
+          steps: [
+            `Đầu game: ${s.earlyMethod}`,
+            `Giữa/Cuối: ${s.midLateMethod}`,
+            `Wisdom: ${s.wisdomSources}`,
+          ],
+          quickJumpTab: 'events',
+          wikiTitle: `${s.name} Skill`,
+        },
+      });
+    }
+  }
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((x) => x.match);
+}

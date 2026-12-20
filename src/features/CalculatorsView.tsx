@@ -1,23 +1,36 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
   Brain,
+  Check,
   Coins,
   Cookie,
+  Copy,
   Cpu,
   ExternalLink,
   Fish,
   HelpCircle,
   RefreshCw,
   Search,
+  ShieldCheck,
   Sparkles,
   Swords,
   TrendingUp,
 } from 'lucide-react';
 import { formatCoins, type BazaarProduct, type ElectionData, type LiveItemMeta } from '../lib/hypixelApi';
 import { computeBazaarFlips, parseBudgetInput } from '../lib/bazaarFlip';
-import { buildAiFlipPlan, type AiSignal, type FlipRiskProfile } from '../lib/bazaarAiPredictor';
+import {
+  buildAiFlipPlan,
+  loadBazaarSnapshots,
+  recordBazaarSnapshot,
+  saveBazaarSnapshots,
+  type AiFlipAllocation,
+  type AiSignal,
+  type BazaarSnapshotEntry,
+  type FlipRiskProfile,
+  type FlipStrategy,
+} from '../lib/bazaarAiPredictor';
 import {
   levelsFromProfile,
   type PlayerLevels,
@@ -175,8 +188,12 @@ export function CalculatorsView({
     }
   };
   const [aiRiskProfile, setAiRiskProfile] = useState<FlipRiskProfile>('balanced');
+  const [aiStrategy, setAiStrategy] = useState<FlipStrategy>('all');
   const [aiMaxSlots, setAiMaxSlots] = useState<number>(3);
   const [aiSearch, setAiSearch] = useState<string>('');
+  const [bzSnapshots, setBzSnapshots] = useState<BazaarSnapshotEntry[]>(() => loadBazaarSnapshots());
+  const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null);
+  const copyPlanTimerRef = useRef<number | null>(null);
   const [onlyEligible, setOnlyEligible] = useState<boolean>(true);
   const [playerLevels, setPlayerLevels] = useState<PlayerLevels>(() =>
     levelsFromProfile(syncedProfile)
@@ -186,6 +203,34 @@ export function CalculatorsView({
       setPlayerLevels(levelsFromProfile(syncedProfile));
     }
   }, [syncedProfile]);
+  useEffect(() => {
+    if (!bazaar || Object.keys(bazaar).length === 0) return;
+    setBzSnapshots((prev) => {
+      const next = recordBazaarSnapshot(bazaar, prev, bazaarUpdatedAt ?? Date.now());
+      if (next !== prev) saveBazaarSnapshots(next);
+      return next;
+    });
+  }, [bazaar, bazaarUpdatedAt]);
+  useEffect(() => {
+    return () => {
+      if (copyPlanTimerRef.current !== null) window.clearTimeout(copyPlanTimerRef.current);
+    };
+  }, []);
+  const copyFlipOrder = (alloc: AiFlipAllocation) => {
+    const { item } = alloc;
+    const text =
+      item.strategyType === 'CRAFT_FLIP' && item.craftRecipe
+        ? `${item.displayName} [Craft-Flip]: Buy Order ${alloc.qty * item.craftRecipe.inputQty}x ${item.craftRecipe.inputName} @ ${item.craftRecipe.inputUnitPrice.toFixed(1)}c -> Craft -> Sell Offer ${alloc.qty}x @ ${item.sellOfferPrice.toFixed(1)}c (lai ~+${Math.round(alloc.expectedProfit)}c)`
+        : `${item.displayName} [${item.strategyType}]: Buy Order ${alloc.qty}x @ ${item.buyOrderPrice.toFixed(1)}c -> Sell ${alloc.qty}x @ ${item.sellOfferPrice.toFixed(1)}c (lai ~+${Math.round(alloc.expectedProfit)}c)`;
+    Promise.resolve(navigator.clipboard?.writeText(text)).catch(() => {});
+    const key = `${item.strategyType}:${item.id}`;
+    setCopiedPlanId(key);
+    if (copyPlanTimerRef.current !== null) window.clearTimeout(copyPlanTimerRef.current);
+    copyPlanTimerRef.current = window.setTimeout(() => {
+      setCopiedPlanId(null);
+      copyPlanTimerRef.current = null;
+    }, 1500);
+  };
   const [fishingCfg, setFishingCfg] = useState<FishingConfig>(DEFAULT_FISHING_CONFIG);
   const fishingStats = useMemo(() => computeFishingStats(fishingCfg), [fishingCfg]);
 
@@ -230,7 +275,7 @@ export function CalculatorsView({
   };
 
   useEffect(() => {
-    if (subTab !== 'flip' || autoRefreshSec <= 0) return;
+    if ((subTab !== 'flip' && subTab !== 'ai-flip') || autoRefreshSec <= 0) return;
     const id = window.setInterval(() => {
       onRefreshBazaar();
     }, autoRefreshSec * 1000);
@@ -351,8 +396,10 @@ export function CalculatorsView({
         searchQuery: aiSearch,
         onlyEligible,
         playerLevels,
+        strategy: aiStrategy,
+        snapshotHistory: bzSnapshots,
       }),
-    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch, onlyEligible, playerLevels]
+    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch, onlyEligible, playerLevels, aiStrategy, bzSnapshots]
   );
 
   const renderLevelFilterBar = (filteredCount: number) => (
@@ -531,14 +578,21 @@ export function CalculatorsView({
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-start gap-2">
                       <Brain className="h-5 w-5 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
-                      <span>AI Dự Đoán Tối Ưu Bazaar Flipping</span>
+                      <span>AI Dự Đoán Tối Ưu Bazaar Flipping v2</span>
                     </h2>
                     {aiPlan.activeMayor && (
                       <LiquidGlassBadge label={`Mayor: ${aiPlan.activeMayor}`} tone="LEGENDARY" />
                     )}
+                    {aiPlan.activeMinister && (
+                      <LiquidGlassBadge label={`Minister: ${aiPlan.activeMinister}`} tone="EPIC" />
+                    )}
+                    <LiquidGlassBadge
+                      label={`${aiPlan.trackedSnapshots} mẫu Live`}
+                      tone="INFO"
+                    />
                   </div>
                   <p className="text-xs text-slate-600 dark:text-zinc-300">
-                    Mô hình chấm điểm định lượng 6 nhân tố thời gian thực: thanh khoản 7 ngày, áp lực cung/cầu, thời gian khớp lệnh, chống thao túng giá, biên lãi sau thuế &amp; tác nhân Mayor hiện tại.
+                    Mô hình 9 nhân tố &amp; đa chiến lược (Order Book • Craft-Flip BZ • Sàn NPC An Toàn): theo dõi động lượng giá theo thời gian thực, đo rủi ro undercut, đa dạng hóa danh mục và dự phóng lãi kép.
                   </p>
                 </div>
                 <LiquidGlassButton
@@ -552,6 +606,49 @@ export function CalculatorsView({
                   <span>Phân tích lại</span>
                 </LiquidGlassButton>
               </div>
+
+              {/* Strategy selector & Market Regime bar */}
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-slate-200 bg-slate-50/80 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'all' as const, label: 'Tất cả AI' },
+                    { id: 'order' as const, label: 'Order Book' },
+                    { id: 'craft' as const, label: `Craft-Flip BZ (${aiPlan.craftOpportunitiesCount})` },
+                    { id: 'npc-safe' as const, label: `Sàn NPC An Toàn (${aiPlan.npcSafeCount})` },
+                  ].map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setAiStrategy(s.id)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                        aiStrategy === s.id
+                          ? 'border-sky-500 bg-sky-600 text-white dark:border-sky-400 dark:bg-sky-500/30 dark:text-sky-100'
+                          : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-black/30 dark:text-zinc-300'
+                      }`}
+                    >
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <LiquidGlassBadge
+                    label={aiPlan.marketRegime.label}
+                    tone={
+                      aiPlan.marketRegime.code === 'BULLISH'
+                        ? 'F2P'
+                        : aiPlan.marketRegime.code === 'VOLATILE'
+                        ? 'SPECIAL'
+                        : 'INFO'
+                    }
+                  />
+                  <span className="text-slate-600 dark:text-zinc-300">
+                    Đa dạng hóa: <strong>{aiPlan.diversificationScore}%</strong>
+                  </span>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                {aiPlan.marketRegime.summary}
+              </p>
 
               <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-4">
                 <div>
@@ -688,9 +785,43 @@ export function CalculatorsView({
                 <div className="mt-1 font-mono text-2xl font-bold text-violet-700 dark:text-violet-300">
                   {aiPlan.avgAiScore}/100
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Cập nhật từ dữ liệu Bazaar Live</div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Đa dạng {aiPlan.diversificationScore}% • Live BZ
+                </div>
               </LiquidGlassCard>
             </div>
+
+            {/* Compounding Projection Strip */}
+            {aiPlan.allocations.length > 0 && (
+              <LiquidGlassCard className="p-3.5">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
+                  <div>
+                    <div className="text-[11px] text-slate-500 dark:text-zinc-400">Dự phóng 1 vòng</div>
+                    <div className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300">
+                      +{formatCoins(aiPlan.projections.oneCycle)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-slate-500 dark:text-zinc-400">Dự phóng 1 giờ</div>
+                    <div className="font-mono text-sm font-bold text-sky-700 dark:text-sky-300">
+                      +{formatCoins(aiPlan.projections.oneHour)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-slate-500 dark:text-zinc-400">Lãi kép 3 giờ</div>
+                    <div className="font-mono text-sm font-bold text-violet-700 dark:text-violet-300">
+                      +{formatCoins(aiPlan.projections.threeHours)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-slate-500 dark:text-zinc-400">Ước tính 1 ngày (bảo thủ)</div>
+                    <div className="font-mono text-sm font-bold text-amber-700 dark:text-amber-300">
+                      +{formatCoins(aiPlan.projections.dailyConservative)}
+                    </div>
+                  </div>
+                </div>
+              </LiquidGlassCard>
+            )}
 
             {aiPlan.allocations.length === 0 ? (
               <LiquidGlassCard className="p-8 text-center space-y-2">
@@ -716,8 +847,35 @@ export function CalculatorsView({
                   {aiPlan.allocations.map((alloc) => {
                     const { item } = alloc;
                     const badge = signalMeta(item.signal);
+                    const planKey = `${item.strategyType}:${item.id}`;
+                    const stratLabel =
+                      item.strategyType === 'CRAFT_FLIP'
+                        ? 'Craft-Flip'
+                        : item.strategyType === 'NPC_FLOOR'
+                        ? 'Sàn NPC'
+                        : 'Order Flip';
+                    const momentumLabel =
+                      item.momentum.trendTag === 'UPTREND'
+                        ? `↗ +${item.momentum.sellDeltaPct.toFixed(1)}%`
+                        : item.momentum.trendTag === 'DOWNTREND'
+                        ? `↘ ${item.momentum.sellDeltaPct.toFixed(1)}%`
+                        : item.momentum.trendTag === 'SIDEWAYS'
+                        ? '→ Ổn định'
+                        : 'Mẫu mới';
+                    const undercutColor =
+                      item.undercutRisk === 'LOW'
+                        ? 'text-emerald-700 dark:text-emerald-300'
+                        : item.undercutRisk === 'MEDIUM'
+                        ? 'text-amber-700 dark:text-amber-300'
+                        : 'text-rose-700 dark:text-rose-300';
+                    const undercutVi =
+                      item.undercutRisk === 'LOW'
+                        ? 'Thấp'
+                        : item.undercutRisk === 'MEDIUM'
+                        ? 'TB'
+                        : 'Cao';
                     return (
-                      <LiquidGlassCard key={item.id} className="p-4 flex flex-col gap-3">
+                      <LiquidGlassCard key={planKey} className="p-4 flex flex-col gap-3">
                         <div className="flex items-start justify-between gap-2">
                           <button
                             type="button"
@@ -730,17 +888,48 @@ export function CalculatorsView({
                                 {item.displayName}
                               </div>
                               <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
-                                Điểm AI: <strong>{item.aiScore}/100</strong> • Tin cậy {item.confidencePct}%
+                                AI: <strong>{item.aiScore}/100</strong> • Tin cậy {item.confidencePct}% • {item.itemFamily}
                               </div>
                             </div>
                           </button>
                           <LiquidGlassBadge label={badge.label} tone={badge.tone} />
                         </div>
 
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                          <span className="rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-sky-700 dark:border-sky-400/25 dark:bg-sky-500/10 dark:text-sky-300">
+                            {stratLabel}
+                          </span>
+                          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200">
+                            {momentumLabel}
+                          </span>
+                          <span className={`rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 dark:border-white/10 dark:bg-white/5 ${undercutColor}`}>
+                            Undercut: {undercutVi}
+                          </span>
+                          {item.npcFloorProtected && (
+                            <span className="inline-flex items-center gap-0.5 rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-300">
+                              <ShieldCheck className="h-3 w-3" /> Sàn NPC
+                            </span>
+                          )}
+                        </div>
+
+                        {item.strategyType === 'CRAFT_FLIP' && item.craftRecipe && (
+                          <div className="rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-1.5 text-[11px] text-violet-900 dark:border-violet-400/25 dark:bg-violet-500/10 dark:text-violet-200">
+                            <strong>{item.craftRecipe.label}:</strong> Mua {(alloc.qty * item.craftRecipe.inputQty).toLocaleString('en-US')}×{' '}
+                            <button
+                              type="button"
+                              onClick={() => onOpenWiki({ title: item.craftRecipe!.inputName, itemId: item.craftRecipe!.inputId })}
+                              className="underline decoration-dotted font-semibold hover:text-violet-700 dark:hover:text-white cursor-pointer"
+                            >
+                              {item.craftRecipe.inputName}
+                            </button>{' '}
+                            @ {formatCoins(item.craftRecipe.inputUnitPrice)} → Craft → Bán
+                          </div>
+                        )}
+
                         <div className="grid grid-cols-2 gap-2 text-xs">
                           <div className="rounded-xl border border-sky-200 bg-sky-50/80 p-2.5 dark:border-sky-400/20 dark:bg-sky-500/10">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
-                              1. Đặt MUA (Buy Order)
+                              {item.strategyType === 'CRAFT_FLIP' ? '1. Vốn Craft / Món' : '1. Đặt MUA (Buy Order)'}
                             </div>
                             <div className="mt-1 font-mono font-bold text-slate-900 dark:text-white">
                               {formatCoins(item.buyOrderPrice)}
@@ -755,7 +944,7 @@ export function CalculatorsView({
 
                           <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-2.5 dark:border-emerald-400/20 dark:bg-emerald-500/10">
                             <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                              2. Đặt BÁN (Sell Offer)
+                              {item.strategyType === 'NPC_FLOOR' ? '2. Bán NPC (0% Thuế)' : '2. Đặt BÁN (Sell Offer)'}
                             </div>
                             <div className="mt-1 font-mono font-bold text-slate-900 dark:text-white">
                               {formatCoins(item.sellOfferPrice)}
@@ -767,6 +956,26 @@ export function CalculatorsView({
                               Ước tính khớp: ~{item.estSellFillMin} phút
                             </div>
                           </div>
+                        </div>
+
+                        {/* 4 mini score bars */}
+                        <div className="grid grid-cols-4 gap-1.5 text-[10px] text-slate-500 dark:text-zinc-400">
+                          {[
+                            { label: 'Lãi', val: item.scoreBreakdown.profit, color: 'bg-emerald-500' },
+                            { label: 'Thanh khoản', val: item.scoreBreakdown.liquidity, color: 'bg-sky-500' },
+                            { label: 'Ổn định', val: item.scoreBreakdown.stability, color: 'bg-violet-500' },
+                            { label: 'Tốc độ', val: item.scoreBreakdown.speed, color: 'bg-amber-500' },
+                          ].map((b) => (
+                            <div key={b.label}>
+                              <div className="flex justify-between">
+                                <span className="truncate">{b.label}</span>
+                                <span className="font-mono">{b.val}</span>
+                              </div>
+                              <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                                <div className={`h-full rounded-full ${b.color}`} style={{ width: `${b.val}%` }} />
+                              </div>
+                            </div>
+                          ))}
                         </div>
 
                         <div className="space-y-1 text-[11px]">
@@ -781,6 +990,26 @@ export function CalculatorsView({
                               <span>{w}</span>
                             </div>
                           ))}
+                        </div>
+
+                        <div className="mt-auto pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => copyFlipOrder(alloc)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/15 dark:bg-black/30 dark:text-zinc-200 cursor-pointer"
+                          >
+                            {copiedPlanId === planKey ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                                <span>Đã sao chép</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Copy kế hoạch lệnh</span>
+                              </>
+                            )}
+                          </button>
                         </div>
                       </LiquidGlassCard>
                     );

@@ -8,6 +8,32 @@ import { checkBazaarItemEligibility, type PlayerLevels } from './itemRequirement
 
 export type FlipRiskProfile = 'safe' | 'balanced' | 'aggressive';
 export type AiSignal = 'STRONG_BUY' | 'BUY' | 'WATCH' | 'AVOID';
+export type FlipStrategy = 'all' | 'order' | 'craft' | 'npc-safe';
+export type StrategyType = 'ORDER_FLIP' | 'CRAFT_FLIP' | 'NPC_FLOOR';
+export type UndercutRisk = 'LOW' | 'MEDIUM' | 'HIGH';
+
+export interface BazaarSnapshotEntry {
+  ts: number;
+  // [topBuyOrder, topSellOffer, buyVolume, sellVolume]
+  items: Record<string, [number, number, number, number]>;
+}
+
+export interface ItemMomentum {
+  buyDeltaPct: number;
+  sellDeltaPct: number;
+  spreadTrend: 'EXPANDING' | 'STABLE' | 'COMPRESSING';
+  trendTag: 'UPTREND' | 'DOWNTREND' | 'SIDEWAYS' | 'NEW';
+  sampleCount: number;
+}
+
+export interface CraftFlipRecipeInfo {
+  inputId: string;
+  inputName: string;
+  inputQty: number;
+  inputUnitPrice: number;
+  instantCraftProfit: number;
+  label: string;
+}
 
 export interface AiFlipOptions {
   budget: number;
@@ -19,6 +45,8 @@ export interface AiFlipOptions {
   searchQuery?: string;
   onlyEligible?: boolean;
   playerLevels?: PlayerLevels;
+  strategy?: FlipStrategy;
+  snapshotHistory?: BazaarSnapshotEntry[];
 }
 
 export interface AiFlipCandidate extends BazaarFlipCandidate {
@@ -32,6 +60,21 @@ export interface AiFlipCandidate extends BazaarFlipCandidate {
   mayorCatalyst: string | null;
   reasons: string[];
   warnings: string[];
+  strategyType: StrategyType;
+  itemFamily: string;
+  undercutRisk: UndercutRisk;
+  npcSellPrice: number | null;
+  npcFloorProtected: boolean;
+  maxDownsidePct: number | null;
+  momentum: ItemMomentum;
+  scoreBreakdown: {
+    profit: number;
+    liquidity: number;
+    stability: number;
+    speed: number;
+    safety: number;
+  };
+  craftRecipe?: CraftFlipRecipeInfo;
 }
 
 export interface AiFlipAllocation {
@@ -51,7 +94,140 @@ export interface AiFlipPlan {
   totalExpectedHourly: number;
   avgAiScore: number;
   activeMayor: string | null;
+  activeMinister: string | null;
   filteredByLevelCount: number;
+  diversificationScore: number;
+  marketRegime: {
+    code: 'BULLISH' | 'BALANCED' | 'VOLATILE';
+    label: string;
+    summary: string;
+  };
+  trackedSnapshots: number;
+  craftOpportunitiesCount: number;
+  npcSafeCount: number;
+  projections: {
+    oneCycle: number;
+    oneHour: number;
+    threeHours: number;
+    dailyConservative: number;
+  };
+}
+
+const SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v1';
+const MAX_SNAPSHOTS = 12;
+
+export function loadBazaarSnapshots(): BazaarSnapshotEntry[] {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return [];
+    const raw = window.sessionStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((s) => s && typeof s.ts === 'number' && s.items && typeof s.items === 'object')
+      .slice(-MAX_SNAPSHOTS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveBazaarSnapshots(history: BazaarSnapshotEntry[]): void {
+  try {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    window.sessionStorage.setItem(
+      SNAPSHOT_STORAGE_KEY,
+      JSON.stringify(history.slice(-MAX_SNAPSHOTS))
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function recordBazaarSnapshot(
+  bazaar: Record<string, BazaarProduct>,
+  existingHistory: BazaarSnapshotEntry[] = [],
+  nowTs: number = Date.now()
+): BazaarSnapshotEntry[] {
+  const entries = Object.values(bazaar);
+  if (entries.length === 0) return existingHistory;
+
+  const last = existingHistory[existingHistory.length - 1];
+  if (last && nowTs - last.ts < 10_000) {
+    return existingHistory;
+  }
+
+  const items: Record<string, [number, number, number, number]> = {};
+  for (const p of entries) {
+    if (p.topBuyOrder > 0 && p.topSellOffer > 0) {
+      items[p.id] = [
+        Math.round(p.topBuyOrder * 10) / 10,
+        Math.round(p.topSellOffer * 10) / 10,
+        Math.round(p.buyVolume),
+        Math.round(p.sellVolume),
+      ];
+    }
+  }
+  if (Object.keys(items).length === 0) return existingHistory;
+
+  const next = [...existingHistory, { ts: nowTs, items }];
+  return next.length > MAX_SNAPSHOTS ? next.slice(next.length - MAX_SNAPSHOTS) : next;
+}
+
+export function computeItemMomentum(
+  id: string,
+  product: BazaarProduct,
+  history?: BazaarSnapshotEntry[]
+): ItemMomentum {
+  if (!history || history.length < 2) {
+    return {
+      buyDeltaPct: 0,
+      sellDeltaPct: 0,
+      spreadTrend: 'STABLE',
+      trendTag: 'NEW',
+      sampleCount: history ? history.length : 0,
+    };
+  }
+
+  const matching = history
+    .map((snap) => snap.items[id])
+    .filter((entry): entry is [number, number, number, number] => Boolean(entry && entry[0] > 0 && entry[1] > 0));
+
+  if (matching.length < 2) {
+    return {
+      buyDeltaPct: 0,
+      sellDeltaPct: 0,
+      spreadTrend: 'STABLE',
+      trendTag: 'NEW',
+      sampleCount: matching.length,
+    };
+  }
+
+  const oldest = matching[0];
+  const latestBuy = product.topBuyOrder > 0 ? product.topBuyOrder : matching[matching.length - 1][0];
+  const latestSell = product.topSellOffer > 0 ? product.topSellOffer : matching[matching.length - 1][1];
+
+  const buyDeltaPct = ((latestBuy - oldest[0]) / oldest[0]) * 100;
+  const sellDeltaPct = ((latestSell - oldest[1]) / oldest[1]) * 100;
+
+  const oldSpreadPct = ((oldest[1] - oldest[0]) / oldest[0]) * 100;
+  const newSpreadPct = ((latestSell - latestBuy) / latestBuy) * 100;
+  const spreadDiff = newSpreadPct - oldSpreadPct;
+
+  let spreadTrend: ItemMomentum['spreadTrend'] = 'STABLE';
+  if (spreadDiff >= 0.8) spreadTrend = 'EXPANDING';
+  else if (spreadDiff <= -0.8) spreadTrend = 'COMPRESSING';
+
+  let trendTag: ItemMomentum['trendTag'] = 'SIDEWAYS';
+  if (sellDeltaPct >= 1.5) trendTag = 'UPTREND';
+  else if (sellDeltaPct <= -2.5) trendTag = 'DOWNTREND';
+
+  return {
+    buyDeltaPct: Math.round(buyDeltaPct * 100) / 100,
+    sellDeltaPct: Math.round(sellDeltaPct * 100) / 100,
+    spreadTrend,
+    trendTag,
+    sampleCount: matching.length,
+  };
 }
 
 const MAYOR_KEYWORDS: Record<string, { label: string; patterns: string[] }> = {
@@ -85,19 +261,190 @@ const MAYOR_KEYWORDS: Record<string, { label: string; patterns: string[] }> = {
   },
 };
 
+interface CraftRule {
+  inputId: string;
+  outputId: string;
+  qty: number;
+  label: string;
+}
+
+const GEMSTONE_TYPES = [
+  'RUBY',
+  'AMBER',
+  'SAPPHIRE',
+  'JADE',
+  'AMETHYST',
+  'TOPAZ',
+  'JASPER',
+  'OPAL',
+  'ONYX',
+  'AQUAMARINE',
+  'CITRINE',
+  'PERIDOT',
+];
+
+const CRAFT_FLIP_RULES: CraftRule[] = [
+  // Raw -> Enchanted
+  { inputId: 'COBBLESTONE', outputId: 'ENCHANTED_COBBLESTONE', qty: 160, label: 'Nén 160x' },
+  { inputId: 'COAL', outputId: 'ENCHANTED_COAL', qty: 160, label: 'Nén 160x' },
+  { inputId: 'IRON_INGOT', outputId: 'ENCHANTED_IRON', qty: 160, label: 'Nén 160x' },
+  { inputId: 'GOLD_INGOT', outputId: 'ENCHANTED_GOLD', qty: 160, label: 'Nén 160x' },
+  { inputId: 'DIAMOND', outputId: 'ENCHANTED_DIAMOND', qty: 160, label: 'Nén 160x' },
+  { inputId: 'REDSTONE', outputId: 'ENCHANTED_REDSTONE', qty: 160, label: 'Nén 160x' },
+  { inputId: 'INK_SACK:4', outputId: 'ENCHANTED_LAPIS_LAZULI', qty: 160, label: 'Nén 160x' },
+  { inputId: 'SLIME_BALL', outputId: 'ENCHANTED_SLIME_BALL', qty: 160, label: 'Nén 160x' },
+  { inputId: 'STRING', outputId: 'ENCHANTED_STRING', qty: 192, label: 'Nén 192x' },
+  { inputId: 'ROTTEN_FLESH', outputId: 'ENCHANTED_ROTTEN_FLESH', qty: 160, label: 'Nén 160x' },
+  { inputId: 'SUGAR_CANE', outputId: 'ENCHANTED_SUGAR', qty: 160, label: 'Nén 160x' },
+  { inputId: 'MITHRIL_ORE', outputId: 'ENCHANTED_MITHRIL', qty: 160, label: 'Nén 160x' },
+  { inputId: 'CLAY_BALL', outputId: 'ENCHANTED_CLAY_BALL', qty: 160, label: 'Nén 160x' },
+  { inputId: 'POTATO_ITEM', outputId: 'ENCHANTED_POTATO', qty: 160, label: 'Nén 160x' },
+  { inputId: 'CARROT_ITEM', outputId: 'ENCHANTED_CARROT', qty: 160, label: 'Nén 160x' },
+  { inputId: 'NETHER_STALK', outputId: 'ENCHANTED_NETHER_STALK', qty: 160, label: 'Nén 160x' },
+  { inputId: 'CACTUS', outputId: 'ENCHANTED_CACTUS_GREEN', qty: 160, label: 'Nén 160x' },
+  { inputId: 'PUMPKIN', outputId: 'ENCHANTED_PUMPKIN', qty: 160, label: 'Nén 160x' },
+  { inputId: 'MELON', outputId: 'ENCHANTED_MELON', qty: 160, label: 'Nén 160x' },
+  { inputId: 'MUTTON', outputId: 'ENCHANTED_MUTTON', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RABBIT', outputId: 'ENCHANTED_RABBIT', qty: 160, label: 'Nén 160x' },
+  { inputId: 'PORK', outputId: 'ENCHANTED_PORK', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RAW_BEEF', outputId: 'ENCHANTED_RAW_BEEF', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RAW_CHICKEN', outputId: 'ENCHANTED_RAW_CHICKEN', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RAW_FISH', outputId: 'ENCHANTED_RAW_FISH', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RAW_FISH:1', outputId: 'ENCHANTED_RAW_SALMON', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RAW_FISH:2', outputId: 'ENCHANTED_CLOWNFISH', qty: 160, label: 'Nén 160x' },
+  { inputId: 'RAW_FISH:3', outputId: 'ENCHANTED_PUFFERFISH', qty: 160, label: 'Nén 160x' },
+  { inputId: 'OBSIDIAN', outputId: 'ENCHANTED_OBSIDIAN', qty: 160, label: 'Nén 160x' },
+  { inputId: 'GLOWSTONE_DUST', outputId: 'ENCHANTED_GLOWSTONE_DUST', qty: 160, label: 'Nén 160x' },
+  { inputId: 'QUARTZ', outputId: 'ENCHANTED_QUARTZ', qty: 160, label: 'Nén 160x' },
+  { inputId: 'BLAZE_ROD', outputId: 'ENCHANTED_BLAZE_POWDER', qty: 160, label: 'Nén 160x' },
+  { inputId: 'BONE', outputId: 'ENCHANTED_BONE', qty: 160, label: 'Nén 160x' },
+  { inputId: 'SULPHUR', outputId: 'ENCHANTED_GUNPOWDER', qty: 160, label: 'Nén 160x' },
+  { inputId: 'FLINT', outputId: 'ENCHANTED_FLINT', qty: 160, label: 'Nén 160x' },
+  { inputId: 'SAND', outputId: 'ENCHANTED_SAND', qty: 160, label: 'Nén 160x' },
+  { inputId: 'ICE', outputId: 'ENCHANTED_ICE', qty: 160, label: 'Nén 160x' },
+  { inputId: 'LOG', outputId: 'ENCHANTED_OAK_LOG', qty: 160, label: 'Nén 160x' },
+  { inputId: 'LOG:1', outputId: 'ENCHANTED_SPRUCE_LOG', qty: 160, label: 'Nén 160x' },
+  { inputId: 'LOG:2', outputId: 'ENCHANTED_BIRCH_LOG', qty: 160, label: 'Nén 160x' },
+  { inputId: 'LOG:3', outputId: 'ENCHANTED_JUNGLE_LOG', qty: 160, label: 'Nén 160x' },
+  { inputId: 'LOG_2', outputId: 'ENCHANTED_ACACIA_LOG', qty: 160, label: 'Nén 160x' },
+  { inputId: 'LOG_2:1', outputId: 'ENCHANTED_DARK_OAK_LOG', qty: 160, label: 'Nén 160x' },
+  { inputId: 'ENDER_PEARL', outputId: 'ENCHANTED_ENDER_PEARL', qty: 20, label: 'Nén 20x' },
+  { inputId: 'SPONGE', outputId: 'ENCHANTED_SPONGE', qty: 40, label: 'Nén 40x' },
+  { inputId: 'SNOW_BALL', outputId: 'ENCHANTED_SNOW_BLOCK', qty: 640, label: 'Nén 640x' },
+  { inputId: 'WHEAT', outputId: 'ENCHANTED_HAY_BALE', qty: 1296, label: 'Nén 1296x' },
+  // Enchanted -> Enchanted Block / Tier 2
+  { inputId: 'ENCHANTED_DIAMOND', outputId: 'ENCHANTED_DIAMOND_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_GOLD', outputId: 'ENCHANTED_GOLD_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_IRON', outputId: 'ENCHANTED_IRON_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_COAL', outputId: 'ENCHANTED_COAL_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_REDSTONE', outputId: 'ENCHANTED_REDSTONE_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_LAPIS_LAZULI', outputId: 'ENCHANTED_LAPIS_LAZULI_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_EMERALD', outputId: 'ENCHANTED_EMERALD_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_QUARTZ', outputId: 'ENCHANTED_QUARTZ_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_SLIME_BALL', outputId: 'ENCHANTED_SLIME_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_SUGAR', outputId: 'ENCHANTED_SUGAR_CANE', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_POTATO', outputId: 'ENCHANTED_BAKED_POTATO', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_MELON', outputId: 'ENCHANTED_MELON_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_PUMPKIN', outputId: 'POLISHED_PUMPKIN', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_NETHER_STALK', outputId: 'MUTANT_NETHER_STALK', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_CACTUS_GREEN', outputId: 'ENCHANTED_CACTUS', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_BONE', outputId: 'ENCHANTED_BONE_BLOCK', qty: 160, label: 'Craft Block 160x' },
+  { inputId: 'ENCHANTED_ICE', outputId: 'ENCHANTED_PACKED_ICE', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_BLAZE_POWDER', outputId: 'ENCHANTED_BLAZE_ROD', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_GLOWSTONE_DUST', outputId: 'ENCHANTED_GLOWSTONE', qty: 192, label: 'Craft Block 192x' },
+  { inputId: 'ENCHANTED_PORK', outputId: 'ENCHANTED_GRILLED_PORK', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_MUTTON', outputId: 'ENCHANTED_COOKED_MUTTON', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_RAW_FISH', outputId: 'ENCHANTED_COOKED_FISH', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_RAW_SALMON', outputId: 'ENCHANTED_COOKED_SALMON', qty: 160, label: 'Craft Tier 2 160x' },
+  { inputId: 'ENCHANTED_SPONGE', outputId: 'ENCHANTED_WET_SPONGE', qty: 40, label: 'Craft Tier 2 40x' },
+  // Gemstones (80x)
+  ...GEMSTONE_TYPES.flatMap((g) => [
+    { inputId: `ROUGH_${g}_GEM`, outputId: `FLAWED_${g}_GEM`, qty: 80, label: 'Nén Gem 80x' },
+    { inputId: `FLAWED_${g}_GEM`, outputId: `FINE_${g}_GEM`, qty: 80, label: 'Nén Gem 80x' },
+  ]),
+];
+
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function getMayorCatalyst(itemId: string, mayorName: string | null): string | null {
-  if (!mayorName) return null;
-  const entry = MAYOR_KEYWORDS[mayorName];
-  if (!entry) return null;
+export function getItemFamily(id: string): string {
+  const u = id.toUpperCase();
+  if (u.startsWith('ESSENCE_')) return 'ESSENCE';
+  if (u.startsWith('ENCHANTMENT_')) return 'ENCHANTMENT';
+  if (u.startsWith('SHARD_')) return 'SHARD';
+  if (
+    u.includes('_GEM') ||
+    ['RUBY', 'TOPAZ', 'JADE', 'SAPPHIRE', 'AMBER', 'AMETHYST', 'JASPER', 'OPAL', 'ONYX', 'AQUAMARINE', 'CITRINE', 'PERIDOT'].some((g) => u.includes(g))
+  ) {
+    return 'GEMSTONE';
+  }
+  if (
+    ['WHEAT', 'HAY_BALE', 'CARROT', 'POTATO', 'SUGAR', 'NETHER_STALK', 'MELON', 'PUMPKIN', 'COCOA', 'MUSHROOM', 'CACTUS', 'COMPOST', 'CROPIE', 'SQUASH', 'FERMENTO'].some((k) => u.includes(k))
+  ) {
+    return 'FARMING';
+  }
+  if (
+    ['COBBLESTONE', 'COAL', 'IRON', 'GOLD', 'DIAMOND', 'EMERALD', 'REDSTONE', 'LAPIS', 'MITHRIL', 'TITANIUM', 'OBSIDIAN', 'QUARTZ', 'GLACITE', 'UMBER', 'TUNGSTEN', 'FLINT', 'SAND', 'ICE', 'SNOW'].some((k) => u.includes(k))
+  ) {
+    return 'MINING';
+  }
+  if (
+    ['FISH', 'SALMON', 'CLOWNFISH', 'PUFFERFISH', 'SHARK', 'SPONGE', 'PRISMARINE', 'LILY', 'INK', 'BAIT', 'CLAY', 'MAGMA_FISH', 'TROPHY'].some((k) => u.includes(k))
+  ) {
+    return 'FISHING';
+  }
+  if (
+    ['ROTTEN_FLESH', 'REVENANT', 'STRING', 'TARANTULA', 'WOLF', 'GOLD_TOOTH', 'NULL_', 'DERELICT', 'BLAZE', 'BONE', 'SLIME', 'GUNPOWDER', 'SULPHUR', 'ENDER_PEARL', 'EYE_OF_ENDER'].some((k) => u.includes(k))
+  ) {
+    return 'SLAYER';
+  }
+  if (['LOG', 'OAK', 'SPRUCE', 'BIRCH', 'JUNGLE', 'ACACIA', 'DARK_OAK', 'FIG', 'MANGROVE'].some((k) => u.includes(k))) {
+    return 'FORAGING';
+  }
+  if (['RECOMBOBULATOR', 'KISMET', 'SPIRIT_LEAP', 'SUPERBOOM', 'FUMING', 'HOT_POTATO', 'NECRON', 'WITHER'].some((k) => u.includes(k))) {
+    return 'DUNGEON';
+  }
+  return 'OTHER';
+}
+
+function getMayorCatalyst(
+  itemId: string,
+  mayorName: string | null,
+  ministerName?: string | null
+): { label: string; bonus: number } | null {
   const upper = itemId.toUpperCase();
-  if (entry.patterns.some((pat) => upper.includes(pat))) {
-    return entry.label;
+  if (mayorName && MAYOR_KEYWORDS[mayorName]) {
+    const entry = MAYOR_KEYWORDS[mayorName];
+    if (entry.patterns.some((pat) => upper.includes(pat))) {
+      return { label: entry.label, bonus: 8 };
+    }
+  }
+  if (ministerName && MINISTER_SAFE_NAME(ministerName) && MAYOR_KEYWORDS[ministerName]) {
+    const entry = MAYOR_KEYWORDS[ministerName];
+    if (entry.patterns.some((pat) => upper.includes(pat))) {
+      return { label: `Minister ${entry.label}`, bonus: 5 };
+    }
   }
   return null;
+}
+
+function MINISTER_SAFE_NAME(name?: string | null): boolean {
+  return Boolean(name && name.trim().length > 0);
+}
+
+function computeUndercutRisk(
+  buyOrders: number,
+  sellOrders: number,
+  buyVolume: number,
+  sellVolume: number,
+  hourlyFlow: number
+): UndercutRisk {
+  const maxOrders = Math.max(buyOrders, sellOrders);
+  const wallHours = Math.max(buyVolume, sellVolume) / Math.max(1, hourlyFlow);
+  if (maxOrders >= 45 || wallHours >= 18) return 'HIGH';
+  if (maxOrders >= 18 || wallHours >= 6) return 'MEDIUM';
+  return 'LOW';
 }
 
 const RISK_WEIGHTS: Record<
@@ -115,9 +462,13 @@ export function predictAiBazaarFlips(
   options: AiFlipOptions
 ): AiFlipCandidate[] {
   const weights = RISK_WEIGHTS[options.riskProfile];
-  const minWeekVol = options.minWeeklyVolume ?? (options.riskProfile === 'safe' ? 100_000 : options.riskProfile === 'balanced' ? 40_000 : 10_000);
+  const minWeekVol =
+    options.minWeeklyVolume ??
+    (options.riskProfile === 'safe' ? 100_000 : options.riskProfile === 'balanced' ? 40_000 : 10_000);
   const activeMayor = options.election?.mayorName ?? null;
+  const activeMinister = options.election?.ministerName ?? null;
   const q = (options.searchQuery || '').trim().toLowerCase();
+  const strategy: FlipStrategy = options.strategy ?? 'all';
 
   const out: AiFlipCandidate[] = [];
 
@@ -133,14 +484,34 @@ export function predictAiBazaarFlips(
     if (q && !displayName.toLowerCase().includes(q) && !p.id.toLowerCase().includes(q)) continue;
 
     const buyOrderPrice = p.topBuyOrder + 0.1;
-    const sellOfferPrice = p.topSellOffer - 0.1;
-    if (buyOrderPrice <= 1 || sellOfferPrice <= buyOrderPrice) continue;
+    const rawNpcPrice = liveItems?.get(p.id)?.npcSellPrice ?? null;
+    const npcSellPrice = rawNpcPrice != null && rawNpcPrice > 0 ? rawNpcPrice : null;
 
-    const profitPerUnit = sellOfferPrice * (1 - options.taxRate) - buyOrderPrice;
-    if (profitPerUnit <= 0) continue;
+    const bzSellOfferPrice = p.topSellOffer - 0.1;
+    const bzProfitPerUnit = bzSellOfferPrice > buyOrderPrice
+      ? bzSellOfferPrice * (1 - options.taxRate) - buyOrderPrice
+      : -Infinity;
+    const npcProfitPerUnit = npcSellPrice != null ? npcSellPrice - buyOrderPrice : -Infinity;
+
+    let strategyType: StrategyType = 'ORDER_FLIP';
+    let sellOfferPrice = bzSellOfferPrice;
+    let profitPerUnit = bzProfitPerUnit;
+
+    if (npcProfitPerUnit > 0 && (strategy === 'npc-safe' || npcProfitPerUnit >= bzProfitPerUnit)) {
+      strategyType = 'NPC_FLOOR';
+      sellOfferPrice = npcSellPrice!;
+      profitPerUnit = npcProfitPerUnit;
+    }
+
+    if (strategy === 'npc-safe' && strategyType !== 'NPC_FLOOR' && !(npcSellPrice != null && buyOrderPrice <= npcSellPrice * 1.04)) {
+      continue;
+    }
+
+    if (buyOrderPrice <= 1 || profitPerUnit <= 0) continue;
 
     const roiPct = (profitPerUnit / buyOrderPrice) * 100;
-    if (roiPct < 0.6) continue;
+    const minRoi = strategyType === 'NPC_FLOOR' ? 0.3 : 0.6;
+    if (roiPct < minRoi) continue;
 
     const maxAffordableQty = Math.floor(options.budget / buyOrderPrice);
     if (maxAffordableQty < 1) continue;
@@ -153,47 +524,101 @@ export function predictAiBazaarFlips(
     const totalProfit = profitPerUnit * recommendedQty;
     const hourlyProfitEst = profitPerUnit * Math.min(maxAffordableQty, hourlyFlow);
 
-    // 1. Demand / supply pressure (0..1)
+    // Demand / supply pressure (0..1)
     const totalWeekFlow = p.buyMovingWeek + p.sellMovingWeek;
     const demandRatio = totalWeekFlow > 0 ? p.buyMovingWeek / totalWeekFlow : 0.5;
 
-    // 2. Estimated fill time in minutes based on movingWeek & current book depth
+    // Estimated fill time in minutes based on movingWeek & current book depth
     const sellFlowPerMin = Math.max(0.01, p.sellMovingWeek / 10080);
     const buyFlowPerMin = Math.max(0.01, p.buyMovingWeek / 10080);
     const estBuyFillMin = Math.round(clamp((recommendedQty + p.sellOrders) / sellFlowPerMin, 1, 999));
-    const estSellFillMin = Math.round(clamp((recommendedQty + p.buyOrders) / buyFlowPerMin, 1, 999));
+    const estSellFillMin =
+      strategyType === 'NPC_FLOOR'
+        ? 1
+        : Math.round(clamp((recommendedQty + p.buyOrders) / buyFlowPerMin, 1, 999));
 
-    // 3. Stability & manipulation detection (0..100)
+    // Stability & manipulation detection (0..100)
     const sellDev = p.buyPrice > 0 ? Math.abs(p.topSellOffer - p.buyPrice) / p.buyPrice : 0.5;
     const buyDev = p.sellPrice > 0 ? Math.abs(p.topBuyOrder - p.sellPrice) / p.sellPrice : 0.5;
     const maxDev = Math.max(sellDev, buyDev);
 
     const isManipulated =
-      p.buyOrders < 3 ||
-      p.sellOrders < 3 ||
-      (p.buyPrice > 0 && p.topSellOffer > p.buyPrice * 1.35) ||
-      (p.sellPrice > 0 && p.topBuyOrder < p.sellPrice * 0.65) ||
-      roiPct > 150;
+      strategyType !== 'NPC_FLOOR' &&
+      (p.buyOrders < 3 ||
+        p.sellOrders < 3 ||
+        (p.buyPrice > 0 && p.topSellOffer > p.buyPrice * 1.35) ||
+        (p.sellPrice > 0 && p.topBuyOrder < p.sellPrice * 0.65) ||
+        roiPct > 150);
 
     let stabilityScore = 100 - maxDev * 140;
     if (p.buyOrders < weights.minOrders || p.sellOrders < weights.minOrders) stabilityScore -= 25;
     if (roiPct > 80) stabilityScore -= Math.min(35, (roiPct - 80) * 0.5);
     if (demandRatio < 0.25 || demandRatio > 0.78) stabilityScore -= 12;
+    if (strategyType === 'NPC_FLOOR') stabilityScore = Math.max(stabilityScore, 92);
     stabilityScore = clamp(Math.round(stabilityScore), 0, 100);
 
-    // 4. Component scores (0..100)
+    // NPC floor protection
+    const npcFloorProtected = npcSellPrice != null && buyOrderPrice <= npcSellPrice * 1.04;
+    const maxDownsidePct =
+      npcSellPrice != null
+        ? Math.round(Math.max(0, ((buyOrderPrice - npcSellPrice) / buyOrderPrice) * 100) * 10) / 10
+        : null;
+
+    // Momentum from session snapshot history
+    const momentum = computeItemMomentum(p.id, p, options.snapshotHistory);
+    let momentumBonus = 0;
+    if (momentum.trendTag === 'UPTREND' && momentum.buyDeltaPct >= 0.5) momentumBonus = 5;
+    else if (momentum.buyDeltaPct > 0.5 && momentum.sellDeltaPct >= 0) momentumBonus = 3;
+    else if (momentum.sellDeltaPct <= -3) momentumBonus = momentum.sellDeltaPct <= -6 ? -16 : -10;
+
+    // Undercut risk
+    const undercutRisk = computeUndercutRisk(
+      p.buyOrders,
+      p.sellOrders,
+      p.buyVolume,
+      p.sellVolume,
+      hourlyFlow
+    );
+
+    // Component scores (0..100)
     const logHourly = Math.log10(Math.max(1, hourlyProfitEst));
-    const profitScore = clamp((logHourly - 3.5) * 28 + Math.min(25, roiPct * (options.riskProfile === 'aggressive' ? 1.4 : 0.7)), 0, 100);
+    const profitScore = clamp(
+      Math.round(
+        (logHourly - 3.5) * 28 +
+          Math.min(25, roiPct * (options.riskProfile === 'aggressive' ? 1.4 : 0.7))
+      ),
+      0,
+      100
+    );
 
     const logVol = Math.log10(Math.max(1, Math.min(p.buyMovingWeek, p.sellMovingWeek)));
-    const liquidityScore = clamp((logVol - 3.5) * 32, 0, 100);
+    const liquidityScore = clamp(Math.round((logVol - 3.5) * 32), 0, 100);
 
     const totalFillMin = estBuyFillMin + estSellFillMin;
-    const speedScore = clamp(100 - Math.log10(Math.max(1, totalFillMin)) * 32, 0, 100);
+    const speedScore = clamp(
+      Math.round(100 - Math.log10(Math.max(1, totalFillMin)) * 32),
+      0,
+      100
+    );
 
-    // 5. Mayor catalyst bonus
-    const mayorCatalyst = getMayorCatalyst(p.id, activeMayor);
-    const catalystBonus = mayorCatalyst ? 8 : 0;
+    const safetyScore =
+      strategyType === 'NPC_FLOOR'
+        ? 98
+        : npcFloorProtected
+        ? 90
+        : clamp(
+            Math.round(
+              stabilityScore * 0.65 +
+                (undercutRisk === 'LOW' ? 30 : undercutRisk === 'MEDIUM' ? 18 : 6)
+            ),
+            0,
+            100
+          );
+
+    // Mayor/Minister catalyst bonus
+    const catalyst = getMayorCatalyst(p.id, activeMayor, activeMinister);
+    const mayorCatalyst = catalyst?.label ?? null;
+    const catalystBonus = catalyst?.bonus ?? 0;
 
     // Combined AI Score
     let aiScore =
@@ -201,10 +626,13 @@ export function predictAiBazaarFlips(
       liquidityScore * weights.liquidity +
       stabilityScore * weights.stability +
       speedScore * weights.speed +
-      catalystBonus;
+      catalystBonus +
+      momentumBonus;
 
-    // Slight boost for balanced demand ratio (healthy 2-way market)
     if (demandRatio >= 0.42 && demandRatio <= 0.64) aiScore += 4;
+    if (strategyType === 'NPC_FLOOR') aiScore += 10;
+    else if (npcFloorProtected) aiScore += 6;
+    if (undercutRisk === 'HIGH') aiScore -= 5;
     if (isManipulated) aiScore -= 28;
     if (stabilityScore < weights.minStability) aiScore -= 12;
 
@@ -216,7 +644,12 @@ export function predictAiBazaarFlips(
     else if (aiScore >= 40) signal = 'WATCH';
 
     const confidencePct = clamp(
-      Math.round(stabilityScore * 0.5 + liquidityScore * 0.35 + (isManipulated ? -20 : 15)),
+      Math.round(
+        stabilityScore * 0.5 +
+          liquidityScore * 0.35 +
+          (isManipulated ? -20 : 15) +
+          (strategyType === 'NPC_FLOOR' ? 10 : 0)
+      ),
       15,
       98
     );
@@ -224,16 +657,31 @@ export function predictAiBazaarFlips(
     const reasons: string[] = [];
     const warnings: string[] = [];
 
+    if (strategyType === 'NPC_FLOOR') {
+      reasons.push(`Arbitrage sàn NPC: mua rẻ hơn NPC Sell (${npcSellPrice!.toLocaleString('en-US')}c), 0% thuế bán!`);
+    } else if (npcFloorProtected && maxDownsidePct != null) {
+      reasons.push(`Có sàn NPC bảo vệ (lỗ tối đa ≤ ${maxDownsidePct.toFixed(1)}%).`);
+    }
+
     if (roiPct >= 10) reasons.push(`Biên lợi nhuận ròng cao (${roiPct.toFixed(1)}% sau thuế).`);
     else reasons.push(`Chênh lệch ổn định (+${roiPct.toFixed(1)}% sau thuế).`);
 
     if (totalFillMin <= 20) reasons.push(`Tốc độ khớp nhanh (ước tính ~${totalFillMin} phút / vòng).`);
-    else if (totalFillMin <= 60) reasons.push(`Thanh khoản tốt (~${Math.round(hourlyFlow).toLocaleString('en-US')} món/giờ).`);
+    else if (totalFillMin <= 60)
+      reasons.push(`Thanh khoản tốt (~${Math.round(hourlyFlow).toLocaleString('en-US')} món/giờ).`);
 
-    if (demandRatio >= 0.56) reasons.push(`Lực mua áp đảo (${Math.round(demandRatio * 100)}% cầu), dễ xả Sell Offer.`);
+    if (momentum.trendTag === 'UPTREND') {
+      reasons.push(`Động lượng tăng (+${momentum.sellDeltaPct.toFixed(1)}% giá bán qua ${momentum.sampleCount} mẫu).`);
+    } else if (demandRatio >= 0.56) {
+      reasons.push(`Lực mua áp đảo (${Math.round(demandRatio * 100)}% cầu), dễ xả Sell Offer.`);
+    }
     if (mayorCatalyst) reasons.push(mayorCatalyst);
 
     if (isManipulated) warnings.push('Cảnh báo thao túng: số lệnh thấp hoặc giá đầu sổ lệch mạnh trung bình.');
+    if (momentum.sellDeltaPct <= -3) {
+      warnings.push(`Giá Sell đang giảm nhanh (${momentum.sellDeltaPct.toFixed(1)}%) — rủi ro kẹt vốn.`);
+    }
+    if (undercutRisk === 'HIGH') warnings.push('Cạnh tranh sổ lệnh cao (dễ bị undercut giá Buy/Sell).');
     if (demandRatio < 0.38) warnings.push('Áp lực bán lớn hơn mua — có thể phải chờ lâu để khớp Sell Offer.');
     if (roiPct > 60 && !isManipulated) warnings.push('Biên lãi quá rộng, kiểm tra lại sổ lệnh trước khi đặt vốn lớn.');
     if (p.buyOrders < 5 || p.sellOrders < 5) warnings.push('Ít lệnh cạnh tranh nhưng rủi ro kẹt vốn cao hơn.');
@@ -260,6 +708,205 @@ export function predictAiBazaarFlips(
       mayorCatalyst,
       reasons: reasons.slice(0, 3),
       warnings: warnings.slice(0, 2),
+      strategyType,
+      itemFamily: getItemFamily(p.id),
+      undercutRisk,
+      npcSellPrice,
+      npcFloorProtected,
+      maxDownsidePct,
+      momentum,
+      scoreBreakdown: {
+        profit: profitScore,
+        liquidity: liquidityScore,
+        stability: stabilityScore,
+        speed: speedScore,
+        safety: safetyScore,
+      },
+    });
+  }
+
+  return out.sort((a, b) => b.aiScore - a.aiScore || b.hourlyProfitEst - a.hourlyProfitEst);
+}
+
+export function predictCraftArbitrageFlips(
+  bazaar: Record<string, BazaarProduct>,
+  liveItems: Map<string, LiveItemMeta> | undefined,
+  options: AiFlipOptions
+): AiFlipCandidate[] {
+  const weights = RISK_WEIGHTS[options.riskProfile];
+  const minWeekVol =
+    options.minWeeklyVolume ??
+    (options.riskProfile === 'safe' ? 100_000 : options.riskProfile === 'balanced' ? 40_000 : 10_000);
+  const activeMayor = options.election?.mayorName ?? null;
+  const activeMinister = options.election?.ministerName ?? null;
+  const q = (options.searchQuery || '').trim().toLowerCase();
+
+  const out: AiFlipCandidate[] = [];
+
+  for (const rule of CRAFT_FLIP_RULES) {
+    const input = bazaar[rule.inputId];
+    const output = bazaar[rule.outputId];
+    if (!input || !output) continue;
+    if (!isActiveBazaarProduct(input, liveItems) || !isActiveBazaarProduct(output, liveItems)) continue;
+
+    if (options.onlyEligible && options.playerLevels) {
+      const inCheck = checkBazaarItemEligibility(input.id, liveItems?.get(input.id), options.playerLevels);
+      const outCheck = checkBazaarItemEligibility(output.id, liveItems?.get(output.id), options.playerLevels);
+      if (!inCheck.eligible || !outCheck.eligible) continue;
+    }
+
+    if (input.sellMovingWeek < minWeekVol * 0.5 || output.buyMovingWeek < Math.max(500, minWeekVol / rule.qty)) {
+      continue;
+    }
+
+    const inputName = formatBazaarDisplayName(rule.inputId, liveItems);
+    const displayName = formatBazaarDisplayName(rule.outputId, liveItems);
+    if (
+      q &&
+      !displayName.toLowerCase().includes(q) &&
+      !rule.outputId.toLowerCase().includes(q) &&
+      !inputName.toLowerCase().includes(q)
+    ) {
+      continue;
+    }
+
+    const inputUnitPrice = input.topBuyOrder + 0.1;
+    const buyOrderPrice = inputUnitPrice * rule.qty; // total cost per 1 crafted output
+    const rawNpcPrice = liveItems?.get(rule.outputId)?.npcSellPrice ?? null;
+    const npcSellPrice = rawNpcPrice != null && rawNpcPrice > 0 ? rawNpcPrice : null;
+
+    const bzSellOffer = output.topSellOffer - 0.1;
+    const bzNetRev = bzSellOffer * (1 - options.taxRate);
+    const bestSellRev = npcSellPrice != null && npcSellPrice > bzNetRev ? npcSellPrice : bzNetRev;
+    const sellOfferPrice = npcSellPrice != null && npcSellPrice > bzNetRev ? npcSellPrice : bzSellOffer;
+
+    const profitPerUnit = bestSellRev - buyOrderPrice;
+    if (buyOrderPrice <= 1 || profitPerUnit <= 0) continue;
+
+    const roiPct = (profitPerUnit / buyOrderPrice) * 100;
+    if (roiPct < 1.2 || roiPct > 250) continue;
+
+    const maxAffordableQty = Math.floor(options.budget / buyOrderPrice);
+    if (maxAffordableQty < 1) continue;
+
+    const outputHourlyFlow = output.buyMovingWeek / 168;
+    const inputHourlyFlow = input.sellMovingWeek / 168 / rule.qty;
+    const hourlyFlow = Math.min(outputHourlyFlow, inputHourlyFlow);
+    const recommendedQty = Math.max(1, Math.min(maxAffordableQty, 1280, Math.max(1, Math.floor(hourlyFlow))));
+    const totalProfit = profitPerUnit * recommendedQty;
+    const hourlyProfitEst = profitPerUnit * Math.min(maxAffordableQty, Math.max(0.5, hourlyFlow));
+
+    const instantCraftProfit = bestSellRev - input.topSellOffer * rule.qty;
+    const totalWeekFlow = output.buyMovingWeek + output.sellMovingWeek;
+    const demandRatio = totalWeekFlow > 0 ? output.buyMovingWeek / totalWeekFlow : 0.5;
+
+    const estBuyFillMin = Math.round(clamp((recommendedQty * rule.qty) / Math.max(1, input.sellMovingWeek / 10080), 1, 999));
+    const estSellFillMin =
+      npcSellPrice != null && npcSellPrice > bzNetRev
+        ? 1
+        : Math.round(clamp((recommendedQty + output.buyOrders) / Math.max(0.05, output.buyMovingWeek / 10080), 1, 999));
+
+    const isManipulated = output.buyOrders < 3 || input.sellOrders < 3 || roiPct > 150;
+    let stabilityScore = 82 - (isManipulated ? 35 : 0);
+    if (instantCraftProfit > 0) stabilityScore += 10;
+    stabilityScore = clamp(Math.round(stabilityScore), 0, 100);
+
+    const npcFloorProtected = npcSellPrice != null && buyOrderPrice <= npcSellPrice * 1.04;
+    const maxDownsidePct =
+      npcSellPrice != null
+        ? Math.round(Math.max(0, ((buyOrderPrice - npcSellPrice) / buyOrderPrice) * 100) * 10) / 10
+        : null;
+
+    const momentum = computeItemMomentum(output.id, output, options.snapshotHistory);
+    const undercutRisk = computeUndercutRisk(
+      output.buyOrders,
+      output.sellOrders,
+      output.buyVolume,
+      output.sellVolume,
+      Math.max(1, outputHourlyFlow)
+    );
+
+    const logHourly = Math.log10(Math.max(1, hourlyProfitEst));
+    const profitScore = clamp(Math.round((logHourly - 3.4) * 28 + Math.min(25, roiPct * 0.9)), 0, 100);
+    const logVol = Math.log10(Math.max(1, Math.min(input.sellMovingWeek, output.buyMovingWeek * rule.qty)));
+    const liquidityScore = clamp(Math.round((logVol - 3.5) * 30), 0, 100);
+    const speedScore = clamp(Math.round(100 - Math.log10(Math.max(1, estBuyFillMin + estSellFillMin)) * 30), 0, 100);
+    const safetyScore = npcFloorProtected ? 92 : clamp(Math.round(stabilityScore * 0.8), 0, 100);
+
+    const catalyst = getMayorCatalyst(output.id, activeMayor, activeMinister);
+    let aiScore =
+      profitScore * weights.profit +
+      liquidityScore * weights.liquidity +
+      stabilityScore * weights.stability +
+      speedScore * weights.speed +
+      (catalyst?.bonus ?? 0) +
+      (instantCraftProfit > 0 ? 10 : 0) +
+      (npcFloorProtected ? 5 : 0);
+
+    if (isManipulated) aiScore -= 28;
+    aiScore = clamp(Math.round(aiScore), 0, 100);
+
+    let signal: AiSignal = 'AVOID';
+    if (!isManipulated && aiScore >= 70 && stabilityScore >= 55) signal = 'STRONG_BUY';
+    else if (!isManipulated && aiScore >= 54) signal = 'BUY';
+    else if (aiScore >= 38) signal = 'WATCH';
+
+    const reasons: string[] = [
+      `Craft-Flip: ${rule.qty}× ${inputName} → ${displayName} (+${roiPct.toFixed(1)}% lãi ròng + Carpentry XP).`,
+    ];
+    if (instantCraftProfit > 0) {
+      reasons.push(`Có thể Insta-buy nguyên liệu craft bán lời ngay (+${Math.round(instantCraftProfit).toLocaleString('en-US')}c/món)!`);
+    }
+    if (catalyst) reasons.push(catalyst.label);
+
+    const warnings: string[] = [];
+    if (isManipulated) warnings.push('Số lệnh nguyên liệu hoặc thành phẩm đang mỏng — kiểm tra giá trước khi gom.');
+    if (estBuyFillMin > 30) warnings.push(`Gom đủ ${rule.qty}× nguyên liệu có thể mất ~${estBuyFillMin} phút.`);
+
+    out.push({
+      ...output,
+      displayName,
+      buyOrderPrice,
+      sellOfferPrice,
+      profitPerUnit,
+      roiPct,
+      hourlyFlow: Math.max(1, hourlyFlow),
+      recommendedQty,
+      totalProfit,
+      hourlyProfitEst,
+      isManipulated,
+      aiScore,
+      signal,
+      confidencePct: clamp(Math.round(stabilityScore * 0.5 + liquidityScore * 0.35 + (instantCraftProfit > 0 ? 15 : 8)), 20, 96),
+      demandRatio,
+      estBuyFillMin,
+      estSellFillMin,
+      stabilityScore,
+      mayorCatalyst: catalyst?.label ?? null,
+      reasons: reasons.slice(0, 3),
+      warnings: warnings.slice(0, 2),
+      strategyType: 'CRAFT_FLIP',
+      itemFamily: getItemFamily(output.id),
+      undercutRisk,
+      npcSellPrice,
+      npcFloorProtected,
+      maxDownsidePct,
+      momentum,
+      scoreBreakdown: {
+        profit: profitScore,
+        liquidity: liquidityScore,
+        stability: stabilityScore,
+        speed: speedScore,
+        safety: safetyScore,
+      },
+      craftRecipe: {
+        inputId: rule.inputId,
+        inputName,
+        inputQty: rule.qty,
+        inputUnitPrice,
+        instantCraftProfit,
+        label: rule.label,
+      },
     });
   }
 
@@ -272,7 +919,9 @@ export function buildAiFlipPlan(
   options: AiFlipOptions
 ): AiFlipPlan {
   const maxSlots = clamp(Math.round(options.maxSlots ?? 3), 1, 5);
+  const strategy: FlipStrategy = options.strategy ?? 'all';
   let filteredByLevelCount = 0;
+
   if (options.onlyEligible && options.playerLevels) {
     for (const p of Object.values(bazaar)) {
       if (!isActiveBazaarProduct(p, liveItems)) continue;
@@ -280,11 +929,56 @@ export function buildAiFlipPlan(
       if (!check.eligible) filteredByLevelCount++;
     }
   }
-  const rankings = predictAiBazaarFlips(bazaar, liveItems, options);
+
+  const orderCandidates =
+    strategy === 'craft' ? [] : predictAiBazaarFlips(bazaar, liveItems, options);
+  const craftCandidates =
+    strategy === 'all' || strategy === 'craft'
+      ? predictCraftArbitrageFlips(bazaar, liveItems, options)
+      : [];
+
+  const craftOpportunitiesCount = craftCandidates.filter((c) => !c.isManipulated).length;
+  const npcSafeCount = orderCandidates.filter((c) => c.npcFloorProtected || c.strategyType === 'NPC_FLOOR').length;
+
+  // Merge candidates: keep highest aiScore per output item ID when in 'all' mode
+  const bestById = new Map<string, AiFlipCandidate>();
+  for (const c of [...orderCandidates, ...craftCandidates]) {
+    const prev = bestById.get(c.id);
+    if (!prev || c.aiScore > prev.aiScore || (c.aiScore === prev.aiScore && c.hourlyProfitEst > prev.hourlyProfitEst)) {
+      bestById.set(c.id, c);
+    }
+  }
+
+  const rankings = [...bestById.values()].sort(
+    (a, b) => b.aiScore - a.aiScore || b.hourlyProfitEst - a.hourlyProfitEst
+  );
+
   const activeMayor = options.election?.mayorName ?? null;
+  const activeMinister = options.election?.ministerName ?? null;
 
   const eligible = rankings.filter((r) => r.signal === 'STRONG_BUY' || r.signal === 'BUY');
-  const pool = (eligible.length > 0 ? eligible : rankings.filter((r) => !r.isManipulated)).slice(0, maxSlots);
+  const candidatePool = eligible.length > 0 ? eligible : rankings.filter((r) => !r.isManipulated);
+
+  // Category diversification: pick at most 1 item per family first
+  const pool: AiFlipCandidate[] = [];
+  const usedFamilies = new Set<string>();
+  const usedIds = new Set<string>();
+
+  if (maxSlots >= 2) {
+    for (const c of candidatePool) {
+      if (pool.length >= maxSlots) break;
+      if (usedFamilies.has(c.itemFamily)) continue;
+      pool.push(c);
+      usedFamilies.add(c.itemFamily);
+      usedIds.add(c.id);
+    }
+  }
+  for (const c of candidatePool) {
+    if (pool.length >= maxSlots) break;
+    if (usedIds.has(c.id)) continue;
+    pool.push(c);
+    usedIds.add(c.id);
+  }
 
   const scoreSum = pool.reduce((acc, it) => acc + Math.max(1, it.aiScore), 0);
   let remaining = Math.max(0, options.budget);
@@ -295,7 +989,8 @@ export function buildAiFlipPlan(
     if (remaining < item.buyOrderPrice) continue;
     const rawWeight = scoreSum > 0 ? Math.max(1, item.aiScore) / scoreSum : 1 / pool.length;
     const targetCoins = i === pool.length - 1 ? remaining : Math.min(remaining, options.budget * rawWeight);
-    const maxByFlow = Math.max(1, Math.min(71680, Math.floor(item.hourlyFlow * 1.5)));
+    const maxCap = item.strategyType === 'CRAFT_FLIP' ? 1280 : 71680;
+    const maxByFlow = Math.max(1, Math.min(maxCap, Math.floor(item.hourlyFlow * 1.5)));
     const qty = Math.max(0, Math.min(Math.floor(targetCoins / item.buyOrderPrice), maxByFlow));
     if (qty < 1) continue;
 
@@ -326,6 +1021,58 @@ export function buildAiFlipPlan(
       ? Math.round(allocations.reduce((acc, a) => acc + a.item.aiScore, 0) / allocations.length)
       : 0;
 
+  const uniqueAllocFamilies = new Set(allocations.map((a) => a.item.itemFamily)).size;
+  const diversificationScore =
+    allocations.length === 0
+      ? 0
+      : allocations.length === 1
+      ? 100
+      : Math.round((uniqueAllocFamilies / allocations.length) * 100);
+
+  // Market regime detection
+  const topSlice = rankings.slice(0, 20);
+  const avgDemand =
+    topSlice.length > 0
+      ? topSlice.reduce((s, x) => s + x.demandRatio, 0) / topSlice.length
+      : 0.5;
+  const manipRatio =
+    topSlice.length > 0
+      ? topSlice.filter((x) => x.isManipulated).length / topSlice.length
+      : 0;
+  const downtrendCount = topSlice.filter((x) => x.momentum.trendTag === 'DOWNTREND').length;
+
+  let marketRegime: AiFlipPlan['marketRegime'];
+  if (manipRatio >= 0.25 || downtrendCount >= 5) {
+    marketRegime = {
+      code: 'VOLATILE',
+      label: 'Thị trường biến động',
+      summary: 'Nhiều mặt hàng lệch giá hoặc đang xả — ưu tiên khẩu vị An toàn & sàn NPC.',
+    };
+  } else if (avgDemand >= 0.54) {
+    marketRegime = {
+      code: 'BULLISH',
+      label: 'Sức mua khỏe',
+      summary: 'Lực cầu áp đảo — thuận lợi đặt Buy Order gom nhanh và xả Sell Offer biên tốt.',
+    };
+  } else {
+    marketRegime = {
+      code: 'BALANCED',
+      label: 'Thị trường cân bằng',
+      summary: 'Cung cầu ổn định hai chiều — kết hợp Order Flip và Craft-Flip để tối ưu lãi/giờ.',
+    };
+  }
+
+  // Compounding conservative projections (guarantee monotonic 1h <= 3h <= daily)
+  const oneCycle = Math.round(totalExpectedProfit);
+  const oneHour = Math.round(totalExpectedHourly);
+  const roiRate = totalAllocated > 0 ? Math.min(0.18, totalExpectedHourly / totalAllocated) : 0;
+  const compounded3h = totalAllocated > 0 ? totalAllocated * (Math.pow(1 + roiRate, 3) - 1) : 0;
+  const threeHours = Math.round(
+    totalAllocated > 0 ? Math.max(oneHour * 2.6, Math.min(oneHour * 3.5, compounded3h)) : 0
+  );
+  // Conservative daily projection assumes ~5.5 active flip hours / day
+  const dailyConservative = Math.round(Math.max(threeHours, totalExpectedHourly * 5.5));
+
   return {
     allocations,
     rankings: rankings.slice(0, 20),
@@ -334,6 +1081,18 @@ export function buildAiFlipPlan(
     totalExpectedHourly,
     avgAiScore,
     activeMayor,
+    activeMinister,
     filteredByLevelCount,
+    diversificationScore,
+    marketRegime,
+    trackedSnapshots: options.snapshotHistory?.length ?? 0,
+    craftOpportunitiesCount,
+    npcSafeCount,
+    projections: {
+      oneCycle,
+      oneHour,
+      threeHours,
+      dailyConservative,
+    },
   };
 }

@@ -31,6 +31,7 @@ test('resolveAssetUrl xử lý alias, bỏ ngoặc đơn, đổi equipment->set 
 test('resolveNavTarget ánh xạ đúng route cũ và 6 nhóm mới', () => {
   assert.deepEqual(resolveNavTarget('dashboard'), { main: 'dashboard' });
   assert.deepEqual(resolveNavTarget('roadmap'), { main: 'progression', sub: 'roadmap' });
+  assert.deepEqual(resolveNavTarget('ai-advisor'), { main: 'progression', sub: 'ai-advisor' });
   assert.deepEqual(resolveNavTarget('quests'), { main: 'progression', sub: 'quests' });
   assert.deepEqual(resolveNavTarget('profile'), { main: 'progression', sub: 'profile' });
   assert.deepEqual(resolveNavTarget('map'), { main: 'world', sub: 'map' });
@@ -50,6 +51,7 @@ test('formatHashRoute và parseHashRoute hỗ trợ route nhóm/con và route c�
 
   assert.deepEqual(parseHashRoute('#economy/ai-flip'), { main: 'economy', sub: 'ai-flip' });
   assert.deepEqual(parseHashRoute('#progression/quests'), { main: 'progression', sub: 'quests' });
+  assert.deepEqual(parseHashRoute('#progression/ai-advisor'), { main: 'progression', sub: 'ai-advisor' });
   assert.deepEqual(parseHashRoute('#economy/invalid'), { main: 'economy' });
   assert.deepEqual(parseHashRoute('#market'), { main: 'economy', sub: 'market' });
   assert.deepEqual(parseHashRoute('#unknown-route'), null);
