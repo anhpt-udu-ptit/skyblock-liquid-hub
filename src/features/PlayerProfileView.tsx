@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -18,6 +18,7 @@ import {
   fetchPlayerProfile,
   normalizePlayerInput,
   type PlayerAccount,
+  type ProfileDelta,
   type SyncedPlayerProfile,
 } from '../lib/playerApi';
 import { formatCoins } from '../lib/hypixelApi';
@@ -25,6 +26,7 @@ import { mapApiRankToPlayerRank, RANK_CONFIGS } from '../lib/rankConfig';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { SKILL_GUIDES } from '../data/skillsAndStats';
 
 interface PlayerProfileViewProps {
@@ -32,6 +34,13 @@ interface PlayerProfileViewProps {
   profile: SyncedPlayerProfile | null;
   onSynced: (account: PlayerAccount, profile: SyncedPlayerProfile) => void;
   onDisconnect: () => void;
+  autoSyncSec?: 0 | 30 | 60 | 120;
+  onChangeAutoSyncSec?: (next: 0 | 30 | 60 | 120) => void;
+  profileSyncing?: boolean;
+  profileSyncError?: string | null;
+  nextProfileSyncAt?: number | null;
+  lastProfileDelta?: ProfileDelta | null;
+  onManualRefresh?: () => Promise<void>;
 }
 
 export function PlayerProfileView({
@@ -39,11 +48,30 @@ export function PlayerProfileView({
   profile,
   onSynced,
   onDisconnect,
+  autoSyncSec = 30,
+  onChangeAutoSyncSec,
+  profileSyncing = false,
+  profileSyncError = null,
+  nextProfileSyncAt = null,
+  lastProfileDelta = null,
+  onManualRefresh,
 }: PlayerProfileViewProps) {
   const [ignInput, setIgnInput] = useState(account?.name || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSkillKey, setSelectedSkillKey] = useState<string>('combat');
+  const [nowTs, setNowTs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!profile || autoSyncSec <= 0 || !nextProfileSyncAt) return;
+    const id = window.setInterval(() => setNowTs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [profile, autoSyncSec, nextProfileSyncAt]);
+
+  const countdownSec =
+    nextProfileSyncAt && autoSyncSec > 0
+      ? Math.max(0, Math.ceil((nextProfileSyncAt - nowTs) / 1000))
+      : null;
 
   const handleSync = async (targetIgn?: string, profileId?: string) => {
     const nameToFetch = normalizePlayerInput(targetIgn ?? ignInput);
@@ -62,7 +90,7 @@ export function PlayerProfileView({
         profileId && account && account.name.toLowerCase() === nameToFetch.toLowerCase()
           ? account
           : await fetchPlayerAccount(nameToFetch);
-      const prof = await fetchPlayerProfile(acc, profileId);
+      const prof = await fetchPlayerProfile(acc, profileId, { fresh: true });
       onSynced(acc, prof);
     } catch (err: any) {
       setError(err.message || 'Không thể đồng bộ tài khoản');
@@ -185,6 +213,121 @@ export function PlayerProfileView({
 
       {profile && (
         <>
+          {/* Auto-Sync Realtime Control Strip */}
+          <LiquidGlassCard className="p-4 space-y-3">
+            <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                {profileSyncing ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-300 bg-sky-50 px-2.5 py-1 font-semibold text-sky-700 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-300">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    <span>Đang tự đồng bộ...</span>
+                  </span>
+                ) : autoSyncSec > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span>Auto-Sync Live</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 font-semibold text-slate-600 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-300">
+                    <span>Tự đồng bộ: Tắt</span>
+                  </span>
+                )}
+                {countdownSec !== null && !profileSyncing && (
+                  <span className="font-mono text-slate-600 dark:text-zinc-300">
+                    Tự cập nhật sau <strong>{countdownSec}s</strong>
+                  </span>
+                )}
+                <span className="text-slate-500 dark:text-zinc-400">
+                  • Tự tạm dừng khi ẩn tab
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {onChangeAutoSyncSec && (
+                  <div className="w-56">
+                    <CustomSelect
+                      value={autoSyncSec}
+                      onChange={(v) => onChangeAutoSyncSec(Number(v) as 0 | 30 | 60 | 120)}
+                      options={[
+                        { value: 30, label: 'Mỗi 30 giây (Gần Realtime)' },
+                        { value: 60, label: 'Mỗi 60 giây' },
+                        { value: 120, label: 'Mỗi 2 phút' },
+                        { value: 0, label: 'Tắt tự đồng bộ' },
+                      ]}
+                    />
+                  </div>
+                )}
+                {onManualRefresh && (
+                  <LiquidGlassButton
+                    type="button"
+                    size="md"
+                    className="h-11 shrink-0"
+                    variant="secondary"
+                    disabled={profileSyncing || loading}
+                    onClick={() => onManualRefresh()}
+                  >
+                    <RefreshCw className={`h-4 w-4 ${profileSyncing ? 'animate-spin' : ''}`} />
+                    <span>Làm mới ngay</span>
+                  </LiquidGlassButton>
+                )}
+              </div>
+            </div>
+
+            {profileSyncError && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
+                Đồng bộ nền tạm gián đoạn (vẫn giữ dữ liệu hiện có): {profileSyncError}
+              </div>
+            )}
+
+            {lastProfileDelta && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5 text-xs dark:border-white/10">
+                <span className="font-semibold text-slate-600 dark:text-zinc-300">
+                  Biến động vừa ghi nhận ({new Date(lastProfileDelta.at).toLocaleTimeString('vi-VN')}):
+                </span>
+                {Math.abs(lastProfileDelta.purseBankDiff) >= 1 && (
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono font-semibold ${
+                      lastProfileDelta.purseBankDiff > 0
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                    }`}
+                  >
+                    Purse+Bank {lastProfileDelta.purseBankDiff > 0 ? '+' : '-'}{formatCoins(Math.abs(lastProfileDelta.purseBankDiff))}
+                  </span>
+                )}
+                {Math.abs(lastProfileDelta.networthDiff) >= 1 && (
+                  <span
+                    className={`rounded-md px-2 py-0.5 font-mono font-semibold ${
+                      lastProfileDelta.networthDiff > 0
+                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
+                    }`}
+                  >
+                    Networth {lastProfileDelta.networthDiff > 0 ? '+' : '-'}{formatCoins(Math.abs(lastProfileDelta.networthDiff))}
+                  </span>
+                )}
+                {lastProfileDelta.mpDiff !== 0 && (
+                  <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                    MP {lastProfileDelta.mpDiff > 0 ? '+' : ''}{lastProfileDelta.mpDiff}
+                  </span>
+                )}
+                {lastProfileDelta.skyblockXpDiff !== 0 && (
+                  <span className="rounded-md bg-violet-100 px-2 py-0.5 font-mono font-semibold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
+                    SB XP {lastProfileDelta.skyblockXpDiff > 0 ? '+' : ''}{lastProfileDelta.skyblockXpDiff}
+                  </span>
+                )}
+                {lastProfileDelta.skillChanges.slice(0, 3).map((sc) => (
+                  <span
+                    key={sc.key}
+                    className="rounded-md bg-amber-100 px-2 py-0.5 font-mono font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                  >
+                    {sc.label} {sc.xpDiff > 0 ? `+${formatCoins(sc.xpDiff)} XP` : `${sc.xpDiff} XP`}
+                  </span>
+                ))}
+              </div>
+            )}
+          </LiquidGlassCard>
+
           {/* API Privacy Warning if disabled */}
           {(!profile.apiFlags.skills || !profile.apiFlags.collections) && (
             <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">

@@ -2,6 +2,7 @@ import {
   BookOpen,
   Compass,
   LayoutDashboard,
+  Loader2,
   Map,
   Moon,
   Search,
@@ -46,6 +47,8 @@ interface LiquidGlassNavbarProps {
   selectedRank: PlayerRank;
   onChangeRank: (next: PlayerRank) => void;
   syncedProfile: SyncedPlayerProfile | null;
+  autoSyncSec?: 0 | 30 | 60 | 120;
+  profileSyncing?: boolean;
 }
 
 export function LiquidGlassNavbar({
@@ -60,6 +63,8 @@ export function LiquidGlassNavbar({
   selectedRank,
   onChangeRank,
   syncedProfile,
+  autoSyncSec = 0,
+  profileSyncing = false,
 }: LiquidGlassNavbarProps) {
   const rankCfg = RANK_CONFIGS[selectedRank];
   const cycleRank = () => {
@@ -141,7 +146,17 @@ export function LiquidGlassNavbar({
               type="button"
               onClick={() => onSelectTab('profile')}
               className="flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 cursor-pointer"
-              title="Đồng bộ tài khoản Minecraft"
+              title={
+                syncedProfile
+                  ? `${syncedProfile.username} • ${
+                      profileSyncing
+                        ? 'Đang tự đồng bộ...'
+                        : autoSyncSec > 0
+                        ? `Auto-Sync mỗi ${autoSyncSec}s`
+                        : 'Auto-Sync đang tắt'
+                    } • Cập nhật lúc ${new Date(syncedProfile.syncedAt).toLocaleTimeString('vi-VN')}`
+                  : 'Đồng bộ tài khoản Minecraft'
+              }
             >
               {syncedProfile ? (
                 <>
@@ -153,6 +168,16 @@ export function LiquidGlassNavbar({
                   <span className="max-w-[84px] truncate font-semibold text-slate-900 dark:text-white">
                     {syncedProfile.username}
                   </span>
+                  {profileSyncing ? (
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-sky-600 dark:text-sky-400" />
+                  ) : (
+                    autoSyncSec > 0 && (
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500 animate-pulse"
+                        aria-hidden="true"
+                      />
+                    )
+                  )}
                 </>
               ) : (
                 <>

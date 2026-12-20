@@ -39,9 +39,15 @@ export default async function handler(req, res) {
   }
 
   let rawPath = req.query?.path ?? req.query?.['...path'];
-  if (!rawPath && typeof req.url === 'string') {
+  let isFresh = req.query?.fresh === '1';
+  if (typeof req.url === 'string') {
     const parsed = new URL(req.url, 'http://localhost');
-    rawPath = parsed.searchParams.get('path') || parsed.pathname.replace(/^\/api\/elite\/?/, '');
+    if (!rawPath) {
+      rawPath = parsed.searchParams.get('path') || parsed.pathname.replace(/^\/api\/elite\/?/, '');
+    }
+    if (parsed.searchParams.get('fresh') === '1') {
+      isFresh = true;
+    }
   }
 
   const targetUrl = resolveEliteTarget(rawPath);
@@ -82,7 +88,7 @@ export default async function handler(req, res) {
 
     res.setHeader(
       'Cache-Control',
-      upstream.ok ? 's-maxage=30, stale-while-revalidate=60' : 'no-store'
+      upstream.ok && !isFresh ? 's-maxage=15, stale-while-revalidate=30' : 'no-store'
     );
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     return res.status(upstream.status).send(body);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WifiOff, RefreshCw, Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiquidGlassFilter } from './components/liquid-glass/LiquidGlassFilter';
@@ -28,7 +28,13 @@ import {
   RANK_CONFIGS,
   type PlayerRank,
 } from './lib/rankConfig';
-import type { PlayerAccount, SyncedPlayerProfile } from './lib/playerApi';
+import {
+  computeProfileDelta,
+  fetchPlayerProfile,
+  type PlayerAccount,
+  type ProfileDelta,
+  type SyncedPlayerProfile,
+} from './lib/playerApi';
 import {
   fetchBazaar,
   fetchElection,
@@ -76,6 +82,8 @@ const EventsAndGuidesView = lazy(() =>
 const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
 const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
 const PLAYER_STORAGE_KEY = 'skyblock_liquid_hub_player_v1';
+const AUTOSYNC_STORAGE_KEY = 'skyblock_liquid_hub_autosync_v1';
+const VALID_AUTOSYNC_SECS = new Set([0, 30, 60, 120]);
 const SCALE_STORAGE_KEY = 'skyblock_liquid_hub_scale_v1';
 const FAIRY_SOULS_STORAGE_KEY = 'skyblock_liquid_hub_fairysouls_v1';
 const RANK_STORAGE_KEY = 'skyblock_liquid_hub_rank_v1';
@@ -256,9 +264,54 @@ export function App() {
     return null;
   });
 
-  const handlePlayerSynced = (account: PlayerAccount, profile: SyncedPlayerProfile) => {
+  const [autoSyncSec, setAutoSyncSec] = useState<0 | 30 | 60 | 120>(() => {
+    try {
+      const raw = localStorage.getItem(AUTOSYNC_STORAGE_KEY);
+      if (raw !== null) {
+        const saved = Number(raw);
+        if (VALID_AUTOSYNC_SECS.has(saved)) return saved as 0 | 30 | 60 | 120;
+      }
+    } catch {
+      // ignore
+    }
+    return 30;
+  });
+  const [profileSyncing, setProfileSyncing] = useState(false);
+  const [profileSyncError, setProfileSyncError] = useState<string | null>(null);
+  const [nextProfileSyncAt, setNextProfileSyncAt] = useState<number | null>(null);
+  const [lastProfileDelta, setLastProfileDelta] = useState<ProfileDelta | null>(null);
+  const syncInFlightRef = useRef(false);
+  const syncedAccountRef = useRef<PlayerAccount | null>(syncedAccount);
+  const syncedProfileRef = useRef<SyncedPlayerProfile | null>(syncedProfile);
+  const lastSyncTsRef = useRef<number>(0);
+
+  useEffect(() => {
+    syncedAccountRef.current = syncedAccount;
+  }, [syncedAccount]);
+
+  useEffect(() => {
+    syncedProfileRef.current = syncedProfile;
+  }, [syncedProfile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTOSYNC_STORAGE_KEY, String(autoSyncSec));
+    } catch {
+      // ignore
+    }
+  }, [autoSyncSec]);
+
+  const handlePlayerSynced = useCallback((account: PlayerAccount, profile: SyncedPlayerProfile) => {
+    const prev = syncedProfileRef.current;
+    const delta = computeProfileDelta(prev, profile);
+    if (delta) setLastProfileDelta(delta);
+    else if (!prev || prev.uuid !== profile.uuid || prev.profileId !== profile.profileId) {
+      setLastProfileDelta(null);
+    }
     setSyncedAccount(account);
     setSyncedProfile(profile);
+    setProfileSyncError(null);
+    lastSyncTsRef.current = Date.now();
     if (account.rank) {
       setSelectedRank(mapApiRankToPlayerRank(account.rank));
     }
@@ -267,11 +320,65 @@ export function App() {
     } catch {
       // ignore
     }
-  };
+  }, []);
+
+  const refreshSyncedProfile = useCallback(async (forceFresh = true) => {
+    const acc = syncedAccountRef.current;
+    const prof = syncedProfileRef.current;
+    if (!acc || !prof || syncInFlightRef.current) return;
+
+    syncInFlightRef.current = true;
+    setProfileSyncing(true);
+    try {
+      const next = await fetchPlayerProfile(acc, prof.profileId, { fresh: forceFresh });
+      handlePlayerSynced(acc, next);
+    } catch (err: any) {
+      const msg = err?.message || 'Không thể tự động đồng bộ hồ sơ lúc này.';
+      setProfileSyncError(msg);
+      lastSyncTsRef.current = Date.now();
+    } finally {
+      syncInFlightRef.current = false;
+      setProfileSyncing(false);
+    }
+  }, [handlePlayerSynced]);
+
+  useEffect(() => {
+    if (!syncedAccount || !syncedProfile || autoSyncSec <= 0) {
+      setNextProfileSyncAt(null);
+      return;
+    }
+
+    const scheduleNext = () => setNextProfileSyncAt(Date.now() + autoSyncSec * 1000);
+    scheduleNext();
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      refreshSyncedProfile(true).finally(() => {
+        scheduleNext();
+      });
+    }, autoSyncSec * 1000);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncTsRef.current >= 20_000) {
+        refreshSyncedProfile(true).finally(() => {
+          scheduleNext();
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [syncedAccount?.uuid, syncedProfile?.profileId, autoSyncSec, refreshSyncedProfile]);
 
   const handleDisconnectPlayer = () => {
     setSyncedAccount(null);
     setSyncedProfile(null);
+    setProfileSyncError(null);
+    setLastProfileDelta(null);
+    setNextProfileSyncAt(null);
     try {
       localStorage.removeItem(PLAYER_STORAGE_KEY);
     } catch {
@@ -497,6 +604,8 @@ export function App() {
         selectedRank={selectedRank}
         onChangeRank={setSelectedRank}
         syncedProfile={syncedProfile}
+        autoSyncSec={autoSyncSec}
+        profileSyncing={profileSyncing}
       />
 
       <main className="mx-auto mt-5 w-full max-w-[1920px] px-3 sm:px-5 lg:px-6">
@@ -571,6 +680,13 @@ export function App() {
                 profile={syncedProfile}
                 onSynced={handlePlayerSynced}
                 onDisconnect={handleDisconnectPlayer}
+                autoSyncSec={autoSyncSec}
+                onChangeAutoSyncSec={setAutoSyncSec}
+                profileSyncing={profileSyncing}
+                profileSyncError={profileSyncError}
+                nextProfileSyncAt={nextProfileSyncAt}
+                lastProfileDelta={lastProfileDelta}
+                onManualRefresh={() => refreshSyncedProfile(true)}
               />
             )}
             {activeTab === 'world' && subTabs.world === 'map' && (

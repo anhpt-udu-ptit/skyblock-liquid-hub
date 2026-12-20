@@ -208,17 +208,77 @@ export async function fetchPlayerAccount(username: string): Promise<PlayerAccoun
   };
 }
 
+export interface ProfileDelta {
+  purseBankDiff: number;
+  networthDiff: number;
+  skyblockXpDiff: number;
+  mpDiff: number;
+  skillChanges: Array<{ key: string; label: string; xpDiff: number; levelDiff: number }>;
+  at: string;
+}
+
+export function computeProfileDelta(
+  prev: SyncedPlayerProfile | null | undefined,
+  next: SyncedPlayerProfile
+): ProfileDelta | null {
+  if (!prev || prev.uuid !== next.uuid || prev.profileId !== next.profileId) return null;
+
+  const purseBankDiff = (next.purse + next.bankBalance) - (prev.purse + prev.bankBalance);
+  const networthDiff = next.networthNormal - prev.networthNormal;
+  const skyblockXpDiff = next.skyblockXp - prev.skyblockXp;
+  const mpDiff = next.magicalPower - prev.magicalPower;
+
+  const prevSkillMap = new Map(prev.skills.map((s) => [s.key, s]));
+  const skillChanges: ProfileDelta['skillChanges'] = [];
+  for (const s of next.skills) {
+    const old = prevSkillMap.get(s.key);
+    if (!old) continue;
+    const xpDiff = Math.round(s.xp - old.xp);
+    const levelDiff = s.level - old.level;
+    if (Math.abs(xpDiff) >= 1 || levelDiff !== 0) {
+      skillChanges.push({ key: s.key, label: s.label, xpDiff, levelDiff });
+    }
+  }
+
+  const hasChange =
+    Math.abs(purseBankDiff) >= 1 ||
+    Math.abs(networthDiff) >= 1 ||
+    skyblockXpDiff !== 0 ||
+    mpDiff !== 0 ||
+    skillChanges.length > 0;
+
+  if (!hasChange) return null;
+
+  return {
+    purseBankDiff,
+    networthDiff,
+    skyblockXpDiff,
+    mpDiff,
+    skillChanges,
+    at: next.syncedAt,
+  };
+}
+
 export async function fetchPlayerProfile(
   account: PlayerAccount,
-  profileId?: string
+  profileId?: string,
+  options?: { fresh?: boolean }
 ): Promise<SyncedPlayerProfile> {
   const targetProfile = profileId || account.profiles[0]?.profileId || 'selected';
-  let res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(targetProfile)}`);
+  const freshQuery = options?.fresh ? '?fresh=1' : '';
+  const fetchInit: RequestInit | undefined = options?.fresh ? { cache: 'no-store' } : undefined;
+  let res = await fetch(
+    `/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(targetProfile)}${freshQuery}`,
+    fetchInit
+  );
 
   if (!res.ok && res.status === 404 && !profileId) {
     const fallbackId = targetProfile !== 'selected' ? 'selected' : account.profiles[0]?.profileId;
     if (fallbackId && fallbackId !== targetProfile) {
-      res = await fetch(`/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(fallbackId)}`);
+      res = await fetch(
+        `/api/elite/profile/${encodeURIComponent(account.uuid)}/${encodeURIComponent(fallbackId)}${freshQuery}`,
+        fetchInit
+      );
     }
   }
 

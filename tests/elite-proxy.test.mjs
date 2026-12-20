@@ -83,7 +83,7 @@ test('cho phép request hợp lệ khi upstream trả JSON 200', async () => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
     assert.equal(res.headers['Content-Type'], 'application/json; charset=utf-8');
-    assert.equal(res.headers['Cache-Control'], 's-maxage=30, stale-while-revalidate=60');
+    assert.equal(res.headers['Cache-Control'], 's-maxage=15, stale-while-revalidate=30');
     assert.match(res.body, /Technoblade/);
   } finally {
     globalThis.fetch = origFetch;
@@ -138,6 +138,32 @@ test('upstream trả 404 JSON giữ status 404 và no-store', async () => {
     await handler({ method: 'GET', query: { path: ['account', 'UnknownPlayer'] } }, res);
     assert.equal(res.statusCode, 404);
     assert.equal(res.headers['Cache-Control'], 'no-store');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('query fresh=1 ép Cache-Control no-store, mặc định dùng s-maxage=15', async () => {
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    text: async () => '{"id":"28667672039044989b0019b14a2c34d6","name":"Refraction"}',
+  });
+  try {
+    const resNormal = createMockRes();
+    await handler({ method: 'GET', query: { path: ['account', 'Refraction'] } }, resNormal);
+    assert.equal(resNormal.statusCode, 200);
+    assert.equal(resNormal.headers['Cache-Control'], 's-maxage=15, stale-while-revalidate=30');
+
+    const resFresh = createMockRes();
+    await handler(
+      { method: 'GET', query: { path: ['account', 'Refraction'], fresh: '1' } },
+      resFresh
+    );
+    assert.equal(resFresh.statusCode, 200);
+    assert.equal(resFresh.headers['Cache-Control'], 'no-store');
   } finally {
     globalThis.fetch = origFetch;
   }
