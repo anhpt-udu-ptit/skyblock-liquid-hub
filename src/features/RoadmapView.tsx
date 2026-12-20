@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -15,6 +15,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import { WikiLinkedText } from '../components/WikiLinkedText';
 import { RANK_CONFIGS, type PlayerRank } from '../lib/rankConfig';
 import type { SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
@@ -33,6 +34,11 @@ interface RoadmapViewProps {
   onOpenWiki: (target: WikiDrawerTarget) => void;
 }
 
+const SUBSTEPS_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_substeps_v1';
+const VALID_SUBSTEP_IDS = new Set(
+  ROADMAP_STEPS.flatMap((s) => s.subSteps.map((sub) => sub.id))
+);
+
 export function RoadmapView({
   completedIds,
   assetMap,
@@ -50,7 +56,59 @@ export function RoadmapView({
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [query, setQuery] = useState('');
   const [expandedSteps, setExpandedSteps] = useState<Set<string>>(() => new Set(['st-1']));
+  const [expandedSubSteps, setExpandedSubSteps] = useState<Set<string>>(() => new Set(['st-1-1']));
+  const [completedSubIds, setCompletedSubIds] = useState<Set<string>>(() => {
+    try {
+      const raw = localStorage.getItem(SUBSTEPS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return new Set(parsed.map(String).filter((id) => VALID_SUBSTEP_IDS.has(id)));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return new Set();
+  });
   const [importNotice, setImportNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SUBSTEPS_STORAGE_KEY, JSON.stringify(Array.from(completedSubIds)));
+    } catch {
+      // ignore storage errors
+    }
+  }, [completedSubIds]);
+
+  const toggleSubStep = (subId: string) => {
+    setCompletedSubIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(subId)) next.delete(subId);
+      else next.add(subId);
+      return next;
+    });
+  };
+
+  const toggleExpandSubStep = (subId: string) => {
+    setExpandedSubSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(subId)) next.delete(subId);
+      else next.add(subId);
+      return next;
+    });
+  };
+
+  const toggleAllSubDetails = (subIds: string[], allExpanded: boolean) => {
+    setExpandedSubSteps((prev) => {
+      const next = new Set(prev);
+      for (const id of subIds) {
+        if (allExpanded) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
 
   const validDoneCount = useMemo(
     () => ROADMAP_STEPS.filter((s) => completedIds.has(s.id)).length,
@@ -80,7 +138,11 @@ export function RoadmapView({
           q &&
           !s.title.toLowerCase().includes(q) &&
           !s.description.toLowerCase().includes(q) &&
-          !s.subSteps.some((sub) => sub.toLowerCase().includes(q))
+          !s.subSteps.some(
+            (sub) =>
+              sub.title.toLowerCase().includes(q) ||
+              sub.details.some((d) => d.toLowerCase().includes(q))
+          )
         ) {
           return false;
         }
@@ -171,8 +233,8 @@ export function RoadmapView({
               Roadmap Nâng Cấp 0 → Endgame (Mọi Rank)
             </h1>
             <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
-              Mỗi mốc lớn đều có hướng dẫn các bước nhỏ cụ thể • Đã xong {validDoneCount}/
-              {ROADMAP_STEPS.length} mốc ({totalPct}%).
+              Mỗi mốc lớn có nhiều bước nhỏ kèm hướng dẫn chi tiết lồng bên trong • Đã xong {validDoneCount}/
+              {ROADMAP_STEPS.length} mốc ({totalPct}%). Nhấn vào tên vật phẩm gạch chân xanh để mở Wiki &amp; cách kiếm.
               <span className={`ml-2 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${rankCfg.badgeClass}`}>
                 {rankCfg.label}
               </span>
@@ -219,7 +281,10 @@ export function RoadmapView({
             <LiquidGlassButton
               size="sm"
               variant="ghost"
-              onClick={onResetProgress}
+              onClick={() => {
+                onResetProgress();
+                setCompletedSubIds(new Set());
+              }}
               title="Đặt lại tiến độ Roadmap"
               aria-label="Đặt lại tiến độ Roadmap"
             >
@@ -297,46 +362,63 @@ export function RoadmapView({
                           : 'border-slate-200 bg-slate-50/70 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-white/25'
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <button
-                          onClick={() => onToggleStep(step.id)}
-                          className="flex flex-1 items-start gap-3 text-left cursor-pointer"
-                        >
-                          {done ? (
-                            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                          ) : (
-                            <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-400 hover:text-sky-600 dark:text-zinc-400 dark:hover:text-sky-300" />
-                          )}
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="flex flex-1 items-start gap-3 text-left min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleStep(step.id)}
+                            aria-label={done ? `Bỏ đánh dấu ${step.title}` : `Đánh dấu hoàn thành ${step.title}`}
+                            className="mt-0.5 shrink-0 cursor-pointer"
+                          >
+                            {done ? (
+                              <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                            ) : (
+                              <Circle className="h-5 w-5 text-slate-400 hover:text-sky-600 dark:text-zinc-400 dark:hover:text-sky-300" />
+                            )}
+                          </button>
                           {step.wikiTitle && (
-                            <WikiAssetIcon assetMap={assetMap} name={step.wikiTitle} size="sm" rounded="lg" />
+                            <button
+                              type="button"
+                              onClick={() => onOpenWiki({ title: step.wikiTitle!, category: 'Guide' })}
+                              title={`Xem Wiki: ${step.wikiTitle}`}
+                              className="shrink-0 cursor-pointer transition-transform hover:scale-105"
+                            >
+                              <WikiAssetIcon assetMap={assetMap} name={step.wikiTitle} size="sm" rounded="lg" />
+                            </button>
                           )}
-                          <div>
+                          <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span
-                                className={`font-semibold ${
+                              <button
+                                type="button"
+                                onClick={() => toggleExpand(step.id)}
+                                className={`text-left font-semibold cursor-pointer hover:text-sky-700 dark:hover:text-sky-300 ${
                                   done
                                     ? 'line-through text-slate-400 dark:text-zinc-400'
                                     : 'text-slate-900 dark:text-white'
                                 }`}
                               >
                                 {step.title}
-                              </span>
-                              {step.f2pPriority && <LiquidGlassBadge label="F2P Crucial" tone="F2P" />}
+                              </button>
+                              {step.f2pPriority && <LiquidGlassBadge label="Ưu tiên" tone="F2P" />}
                             </div>
-                            <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">{step.description}</p>
+                            <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
+                              <WikiLinkedText text={step.description} onOpenWiki={onOpenWiki} />
+                            </p>
                             <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800 dark:border-transparent dark:bg-black/30 dark:text-emerald-200/90">
-                              💡 Mẹo F2P: {step.f2pTip}
+                              💡 Mẹo tối ưu: <WikiLinkedText text={step.f2pTip} onOpenWiki={onOpenWiki} />
                             </p>
                           </div>
-                        </button>
+                        </div>
 
-                        <div className="flex shrink-0 flex-col gap-1.5">
+                        <div className="flex shrink-0 flex-row sm:flex-col gap-1.5 pl-8 sm:pl-0">
                           <LiquidGlassButton
                             size="sm"
                             variant="secondary"
                             onClick={() => toggleExpand(step.id)}
                           >
-                            <span>{step.subSteps.length} bước nhỏ</span>
+                            <span>
+                              {step.subSteps.filter((sub) => completedSubIds.has(sub.id)).length}/{step.subSteps.length} bước nhỏ
+                            </span>
                             <ChevronDown
                               className={`h-3.5 w-3.5 transition-transform ${isOpen ? 'rotate-180' : ''}`}
                             />
@@ -365,18 +447,93 @@ export function RoadmapView({
                         </div>
                       </div>
 
-                      {isOpen && (
-                        <div className="mt-3 ml-8 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-black/25">
-                          <div className="mb-2 text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
-                            Hướng dẫn từng bước chi tiết
+                      {isOpen && (() => {
+                        const subIds = step.subSteps.map((s) => s.id);
+                        const allSubExpanded = subIds.every((id) => expandedSubSteps.has(id));
+                        return (
+                          <div className="mt-3 sm:ml-8 rounded-xl border border-slate-200 bg-white p-3.5 dark:border-white/10 dark:bg-black/25 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-xs font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                                Hướng dẫn từng bước chi tiết
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => toggleAllSubDetails(subIds, allSubExpanded)}
+                                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:text-sky-200 cursor-pointer"
+                              >
+                                {allSubExpanded ? 'Thu gọn chi tiết' : 'Mở hết chi tiết'}
+                              </button>
+                            </div>
+                            <div className="space-y-2">
+                              {step.subSteps.map((sub, i) => {
+                                const subDone = completedSubIds.has(sub.id);
+                                const subOpen = expandedSubSteps.has(sub.id);
+                                return (
+                                  <div
+                                    key={sub.id}
+                                    className={`rounded-xl border transition-colors ${
+                                      subDone
+                                        ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-400/20 dark:bg-emerald-500/[0.05]'
+                                        : 'border-slate-200/80 bg-slate-50/60 dark:border-white/10 dark:bg-white/[0.03]'
+                                    }`}
+                                  >
+                                    <div className="flex items-start justify-between gap-2 px-3 py-2">
+                                      <div className="flex flex-1 items-start gap-2.5 min-w-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleSubStep(sub.id)}
+                                          aria-label={subDone ? `Bỏ đánh dấu bước ${i + 1}` : `Hoàn thành bước ${i + 1}`}
+                                          className="mt-0.5 shrink-0 cursor-pointer"
+                                        >
+                                          {subDone ? (
+                                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                                          ) : (
+                                            <Circle className="h-4 w-4 text-slate-400 hover:text-sky-600 dark:text-zinc-500 dark:hover:text-sky-300" />
+                                          )}
+                                        </button>
+                                        <div className="min-w-0 flex-1 text-xs leading-relaxed">
+                                          <span className="mr-1.5 font-mono font-semibold text-sky-700 dark:text-sky-300">
+                                            {i + 1}.
+                                          </span>
+                                          <span
+                                            className={
+                                              subDone
+                                                ? 'line-through text-slate-400 dark:text-zinc-500'
+                                                : 'font-medium text-slate-800 dark:text-zinc-100'
+                                            }
+                                          >
+                                            <WikiLinkedText text={sub.title} onOpenWiki={onOpenWiki} />
+                                          </span>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleExpandSubStep(sub.id)}
+                                        aria-label={subOpen ? 'Ẩn hướng dẫn chi tiết' : 'Xem hướng dẫn chi tiết'}
+                                        className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-200/70 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
+                                      >
+                                        <span>{sub.details.length} ý</span>
+                                        <ChevronDown
+                                          className={`h-3.5 w-3.5 transition-transform ${subOpen ? 'rotate-180' : ''}`}
+                                        />
+                                      </button>
+                                    </div>
+                                    {subOpen && (
+                                      <ul className="list-disc space-y-1 border-t border-slate-200/70 px-3 py-2.5 pl-10 text-xs leading-relaxed text-slate-600 dark:border-white/10 dark:text-zinc-300">
+                                        {sub.details.map((detail, dIdx) => (
+                                          <li key={dIdx}>
+                                            <WikiLinkedText text={detail} onOpenWiki={onOpenWiki} />
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
-                          <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
-                            {step.subSteps.map((sub, i) => (
-                              <li key={i}>{sub}</li>
-                            ))}
-                          </ol>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   );
                 })}
