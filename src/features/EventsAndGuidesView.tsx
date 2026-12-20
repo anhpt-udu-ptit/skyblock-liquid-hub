@@ -23,6 +23,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import { WikiLinkedText } from '../components/WikiLinkedText';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 
@@ -351,9 +352,11 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
                   className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs dark:border-amber-400/20 dark:bg-amber-500/[0.07]"
                 >
                   <div className="font-bold text-slate-900 dark:text-white">{tip.title}</div>
-                  <p className="mt-1 leading-relaxed text-slate-700 dark:text-zinc-300">{tip.detail}</p>
+                  <p className="mt-1 leading-relaxed text-slate-700 dark:text-zinc-300">
+                    <WikiLinkedText text={tip.detail} onOpenWiki={onOpenWiki} />
+                  </p>
                   <p className="mt-1.5 rounded-lg bg-white/80 px-2 py-1 text-[11px] text-amber-900 dark:bg-black/30 dark:text-amber-200">
-                    📍 <strong>Nơi lấy:</strong> {tip.whereToGet}
+                    📍 <strong>Nơi lấy:</strong> <WikiLinkedText text={tip.whereToGet} onOpenWiki={onOpenWiki} />
                   </p>
                 </div>
               ))}
@@ -376,14 +379,14 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
                       🎁 {s.statReward}
                     </p>
                     <div className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-zinc-300">
-                      <div><strong className="text-slate-900 dark:text-white">• Đầu game:</strong> {s.earlyMethod}</div>
-                      <div><strong className="text-slate-900 dark:text-white">• Giữa/Cuối:</strong> {s.midLateMethod}</div>
-                      <div><strong className="text-amber-700 dark:text-amber-300">• Wisdom / Buff:</strong> {s.wisdomSources}</div>
+                      <div><strong className="text-slate-900 dark:text-white">• Đầu game:</strong> <WikiLinkedText text={s.earlyMethod} onOpenWiki={onOpenWiki} /></div>
+                      <div><strong className="text-slate-900 dark:text-white">• Giữa/Cuối:</strong> <WikiLinkedText text={s.midLateMethod} onOpenWiki={onOpenWiki} /></div>
+                      <div><strong className="text-amber-700 dark:text-amber-300">• Wisdom / Buff:</strong> <WikiLinkedText text={s.wisdomSources} onOpenWiki={onOpenWiki} /></div>
                     </div>
                     {s.proTips.length > 0 && (
                       <ul className="mt-2.5 space-y-1 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 text-[11px] text-emerald-900 dark:border-emerald-400/20 dark:bg-emerald-500/[0.08] dark:text-emerald-200">
                         {s.proTips.map((tip, i) => (
-                          <li key={i}>💡 {tip}</li>
+                          <li key={i}>💡 <WikiLinkedText text={tip} onOpenWiki={onOpenWiki} /></li>
                         ))}
                       </ul>
                     )}
@@ -408,7 +411,7 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
                     )}
                   </div>
                   <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[11px] text-sky-800 dark:border-sky-400/20 dark:bg-sky-500/10 dark:text-sky-200">
-                    🛡️ Đồ khuyên dùng: {s.bestGear}
+                    🛡️ Đồ khuyên dùng: <WikiLinkedText text={s.bestGear} onOpenWiki={onOpenWiki} />
                   </div>
                 </LiquidGlassCard>
               ))}

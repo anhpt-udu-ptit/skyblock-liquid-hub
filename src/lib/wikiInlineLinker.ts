@@ -1,3 +1,5 @@
+import { ENCHANTMENT_GUIDES } from '../data/enchantments.ts';
+
 export interface WikiLinkTarget {
   title: string;
   itemId?: string;
@@ -145,6 +147,24 @@ const RAW_TERMS: TermDef[] = [
   { match: 'Galatea', title: 'Galatea', category: 'Location' },
   { match: 'Magical Power', title: 'Magical Power', category: 'Guide' },
 ];
+
+// Dynamically add all enchantment guides (base name + roman-tier aliases)
+for (const guide of ENCHANTMENT_GUIDES) {
+  RAW_TERMS.push({
+    match: guide.name,
+    title: guide.name,
+    itemId: guide.bazaarId,
+    category: 'Enchantment',
+  });
+  for (const alias of guide.aliases || []) {
+    RAW_TERMS.push({
+      match: alias,
+      title: guide.name,
+      itemId: guide.bazaarId,
+      category: 'Enchantment',
+    });
+  }
+}
 
 // Sort longest-match-first so multi-word names win over shorter substrings.
 const SORTED_TERMS = [...RAW_TERMS].sort((a, b) => b.match.length - a.match.length);

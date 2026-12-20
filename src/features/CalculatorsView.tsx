@@ -41,6 +41,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import { WikiLinkedText } from '../components/WikiLinkedText';
 import type { SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -1794,7 +1795,9 @@ export function CalculatorsView({
               </div>
               <ul className="list-disc space-y-1 pl-4 text-xs text-emerald-900 dark:text-emerald-100">
                 {fishingStats.recommendations.map((rec, i) => (
-                  <li key={i}>{rec}</li>
+                  <li key={i}>
+                    <WikiLinkedText text={rec} onOpenWiki={onOpenWiki} />
+                  </li>
                 ))}
               </ul>
             </div>
@@ -1827,7 +1830,10 @@ export function CalculatorsView({
               <ul className="list-disc space-y-1 pl-4 text-xs text-slate-600 dark:text-zinc-300">
                 <li>Marina cộng sẵn <strong>+15 SCC</strong> và <strong>+50 Fishing Wisdom</strong>.</li>
                 <li>Tránh dư trên 100% SCC: đổi từ <em>Spiked Bait → Shark Bait / Fish Bait</em>.</li>
-                <li>Mặc <strong>Shark Scale / Magma Lord</strong> kèm <strong>Bobbin&apos; Time</strong> ở lobby đông.</li>
+                <li>
+                  Mặc <strong>Shark Scale / Magma Lord</strong> kèm{' '}
+                  <WikiLinkedText text="Bobbin' Time" onOpenWiki={onOpenWiki} /> ở lobby đông.
+                </li>
               </ul>
               <button
                 type="button"

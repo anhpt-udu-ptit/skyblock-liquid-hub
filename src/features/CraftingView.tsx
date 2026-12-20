@@ -19,6 +19,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import { WikiLinkedText } from '../components/WikiLinkedText';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 
@@ -356,7 +357,7 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
                         </div>
                         <div>
                           <strong className="text-slate-900 dark:text-white">• Cách chế tạo / kiếm:</strong>{' '}
-                          {g.craftOrObtain}
+                          <WikiLinkedText text={g.craftOrObtain} onOpenWiki={onOpenWiki} />
                         </div>
                         {bz && (
                           <div className="font-mono text-emerald-700 dark:text-emerald-300">
@@ -367,7 +368,7 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
                     </div>
 
                     <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] text-emerald-900 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
-                      💡 {g.allRankTip}
+                      💡 <WikiLinkedText text={g.allRankTip} onOpenWiki={onOpenWiki} />
                     </div>
                   </LiquidGlassCard>
                 );
@@ -602,7 +603,7 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
               )}
 
               <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 dark:border-emerald-400/20 dark:bg-emerald-500/10 dark:text-emerald-200">
-                💡 Mẹo chế tạo: {selected.f2pNote}
+                💡 Mẹo chế tạo: <WikiLinkedText text={selected.f2pNote} onOpenWiki={onOpenWiki} />
               </div>
             </div>
           </div>

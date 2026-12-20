@@ -9,6 +9,8 @@ import {
   type WikiSummary,
 } from '../../lib/hypixelApi';
 import { CRAFTING_RECIPES } from '../../data/recipes';
+import { findEnchantmentGuide } from '../../data/enchantments';
+import { WikiLinkedText } from '../WikiLinkedText';
 import { LiquidGlassButton } from './LiquidGlassButton';
 import { LiquidGlassBadge } from './LiquidGlassBadge';
 
@@ -67,7 +69,15 @@ export function WikiLiveDrawer({ target, bazaar, onClose, onSelectTarget }: Wiki
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [target, onClose]);
 
-  const bzKey = target?.itemId || target?.title.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
+  const enchantGuide = useMemo(
+    () => (target ? findEnchantmentGuide(target.title, target.itemId) : null),
+    [target]
+  );
+
+  const bzKey =
+    enchantGuide?.bazaarId ||
+    target?.itemId ||
+    target?.title.toUpperCase().replace(/[^A-Z0-9]+/g, '_');
   const bzProd = bzKey ? bazaar[bzKey] : undefined;
 
   const matchedRecipe = useMemo(() => {
@@ -211,6 +221,38 @@ export function WikiLiveDrawer({ target, bazaar, onClose, onSelectTarget }: Wiki
                 </div>
               )}
 
+              {enchantGuide && (
+                <div className="rounded-2xl border border-violet-200 bg-violet-50/80 p-4 space-y-2.5 dark:border-violet-400/30 dark:bg-violet-500/10">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-violet-800 dark:text-violet-200">
+                      <Sparkles className="h-3.5 w-3.5" /> Cách Kiếm Enchantment — {enchantGuide.name}
+                    </div>
+                    <LiquidGlassBadge label={`${enchantGuide.kind} • Max ${enchantGuide.maxTier}`} tone="EPIC" />
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 text-xs text-slate-700 dark:text-zinc-200 sm:grid-cols-2">
+                    <div>
+                      <strong>Áp dụng cho:</strong> {enchantGuide.appliesTo}
+                    </div>
+                    <div>
+                      <strong>Yêu cầu:</strong> {enchantGuide.enchantingReq}
+                    </div>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-700 dark:text-zinc-200">
+                    <strong>Hiệu ứng:</strong> {enchantGuide.effect}
+                  </p>
+                  <div className="border-t border-violet-200/80 pt-2 dark:border-violet-400/20">
+                    <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                      Các cách kiếm cụ thể
+                    </div>
+                    <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-700 dark:text-zinc-200">
+                      {enchantGuide.howToObtain.map((line, i) => (
+                        <li key={i}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-2xl border border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/[0.03] p-4">
                 <div className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-300">
                   <Sparkles className="h-3.5 w-3.5" /> Dữ liệu trực tiếp từ Hypixel SkyBlock Wiki
@@ -289,7 +331,15 @@ export function WikiLiveDrawer({ target, bazaar, onClose, onSelectTarget }: Wiki
                     ))}
                   </ul>
                   <p className="mt-2 text-[11px] text-emerald-800 dark:text-emerald-200">
-                    💡 {matchedRecipe.f2pNote}
+                    💡{' '}
+                    {onSelectTarget ? (
+                      <WikiLinkedText
+                        text={matchedRecipe.f2pNote}
+                        onOpenWiki={(t) => onSelectTarget(t)}
+                      />
+                    ) : (
+                      matchedRecipe.f2pNote
+                    )}
                   </p>
                 </div>
               )}
@@ -307,10 +357,14 @@ export function WikiLiveDrawer({ target, bazaar, onClose, onSelectTarget }: Wiki
             <div className="mt-4 grid grid-cols-1 gap-2 border-t border-slate-200 pt-4 sm:grid-cols-2 dark:border-white/10">
               <a
                 href={
-                  summary?.url ||
-                  `https://hypixelskyblock.minecraft.wiki/w/${encodeURIComponent(
-                    target.title.replace(/ /g, '_')
-                  )}`
+                  enchantGuide
+                    ? `https://hypixelskyblock.minecraft.wiki/w/${encodeURIComponent(
+                        enchantGuide.wikiPage
+                      )}#${encodeURIComponent(enchantGuide.wikiAnchor)}`
+                    : summary?.url ||
+                      `https://hypixelskyblock.minecraft.wiki/w/${encodeURIComponent(
+                        target.title.replace(/ /g, '_')
+                      )}`
                 }
                 target="_blank"
                 rel="noopener noreferrer"

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tokenizeWikiText } from '../src/lib/wikiInlineLinker.ts';
+import { findEnchantmentGuide } from '../src/data/enchantments.ts';
 import { ROADMAP_STEPS } from '../src/data/roadmap.ts';
 
 test('tokenizeWikiText khớp longest-match-first và ánh xạ đúng alias', () => {
@@ -38,4 +39,37 @@ test('toàn bộ mốc trong ROADMAP_STEPS đều có >= 4 bước nhỏ và >= 
       assert.ok(sub.details.length >= 2, `${sub.id} thiếu hướng dẫn chi tiết`);
     }
   }
+});
+
+test('tokenizeWikiText và findEnchantmentGuide nhận diện đúng các Enchantment phổ biến', () => {
+  const tokens = tokenizeWikiText(
+    "Nên gắn Ultimate Wise V, Soul Eater V, Overload V, Flash V, Bobbin' Time III–V, Expertise X, Champion, Cultivating và Compact."
+  );
+  const links = tokens.filter((t) => t.target).map((t) => ({
+    text: t.text,
+    title: t.target.title,
+    category: t.target.category,
+  }));
+
+  assert.deepEqual(
+    links.map((l) => l.title),
+    [
+      'Ultimate Wise',
+      'Soul Eater',
+      'Overload',
+      'Flash',
+      "Bobbin' Time",
+      'Expertise',
+      'Champion',
+      'Cultivating',
+      'Compact',
+    ]
+  );
+  assert.ok(links.every((l) => l.category === 'Enchantment'));
+
+  const uw = findEnchantmentGuide('Ultimate Wise V');
+  assert.ok(uw);
+  assert.equal(uw.bazaarId, 'ENCHANTMENT_ULTIMATE_WISE_5');
+  assert.ok(uw.howToObtain.length >= 2);
+  assert.equal(findEnchantmentGuide(undefined, 'ENCHANTMENT_ULTIMATE_SOUL_EATER_3')?.id, 'soul_eater');
 });
