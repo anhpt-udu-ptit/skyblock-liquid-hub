@@ -551,6 +551,7 @@ export function App() {
                 bazaar={bazaar}
                 bazaarUpdatedAt={bazaarUpdatedAt}
                 liveItems={liveItems}
+                election={election}
                 onRefreshBazaar={() => loadMarketAndElection(true)}
                 assetMap={assetMap}
                 syncedProfile={syncedProfile}

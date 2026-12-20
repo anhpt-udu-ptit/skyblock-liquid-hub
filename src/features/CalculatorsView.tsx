@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Award,
+  Brain,
   Coins,
   Cookie,
   Cpu,
@@ -14,8 +15,9 @@ import {
   Swords,
   TrendingUp,
 } from 'lucide-react';
-import { formatCoins, type BazaarProduct, type LiveItemMeta } from '../lib/hypixelApi';
+import { formatCoins, type BazaarProduct, type ElectionData, type LiveItemMeta } from '../lib/hypixelApi';
 import { computeBazaarFlips, parseBudgetInput } from '../lib/bazaarFlip';
+import { buildAiFlipPlan, type AiSignal, type FlipRiskProfile } from '../lib/bazaarAiPredictor';
 import {
   ARMOR_REFORGES,
   computeFishingStats,
@@ -43,6 +45,7 @@ interface CalculatorsViewProps {
   bazaar: Record<string, BazaarProduct>;
   bazaarUpdatedAt: number | null;
   liveItems: Map<string, LiveItemMeta>;
+  election?: ElectionData | null;
   onRefreshBazaar: () => Promise<void>;
   assetMap: AssetMap;
   syncedProfile: SyncedPlayerProfile | null;
@@ -138,12 +141,16 @@ export function CalculatorsView({
   bazaar,
   bazaarUpdatedAt,
   liveItems,
+  election,
   onRefreshBazaar,
   assetMap,
   syncedProfile,
   onOpenWiki,
 }: CalculatorsViewProps) {
-  const [subTab, setSubTab] = useState<'flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp' | 'fishing'>('flip');
+  const [subTab, setSubTab] = useState<'flip' | 'ai-flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp' | 'fishing'>('flip');
+  const [aiRiskProfile, setAiRiskProfile] = useState<FlipRiskProfile>('balanced');
+  const [aiMaxSlots, setAiMaxSlots] = useState<number>(3);
+  const [aiSearch, setAiSearch] = useState<string>('');
   const [fishingCfg, setFishingCfg] = useState<FishingConfig>(DEFAULT_FISHING_CONFIG);
   const fishingStats = useMemo(() => computeFishingStats(fishingCfg), [fishingCfg]);
 
@@ -296,6 +303,19 @@ export function CalculatorsView({
   const flipCandidates = flipResult.candidates;
   const flipStats = flipResult.stats;
 
+  const aiPlan = useMemo(
+    () =>
+      buildAiFlipPlan(bazaar, liveItems, {
+        budget,
+        taxRate,
+        riskProfile: aiRiskProfile,
+        maxSlots: aiMaxSlots,
+        election,
+        searchQuery: aiSearch,
+      }),
+    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch]
+  );
+
   // Cookie ROI
   const cookieProd = bazaar['BOOSTER_COOKIE'];
   const bitsEarned = Math.round(4800 * fameMult);
@@ -344,14 +364,15 @@ export function CalculatorsView({
         <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Bộ Công Cụ Tính Toán SkyBlock (7 Máy Tính)
+              Bộ Công Cụ Tính Toán SkyBlock (8 Máy Tính)
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
-              Tính lãi Bazaar Flip, Cookie ROI, Minion, Magical Power, Sát Thương, Skill XP và tối ưu Fishing Speed / SCC.
+              AI dự đoán lật kèo Bazaar, Flipper live, Cookie ROI, Minion, Magical Power, Sát Thương, Skill XP và Fishing Meta.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[
+              { id: 'ai-flip', label: 'AI Dự Đoán Flip', icon: Brain },
               { id: 'flip', label: 'Bazaar Flipper', icon: TrendingUp },
               { id: 'cookie', label: 'Cookie ROI', icon: Cookie },
               { id: 'minion', label: 'Minion Profit', icon: Cpu },
@@ -377,6 +398,347 @@ export function CalculatorsView({
           </div>
         </div>
       </LiquidGlassCard>
+
+      {subTab === 'ai-flip' && (() => {
+        const signalMeta = (sig: AiSignal) => {
+          if (sig === 'STRONG_BUY') return { label: 'Đặt Mua & Bán Ngay', tone: 'F2P' as const };
+          if (sig === 'BUY') return { label: 'Nên Flip', tone: 'INFO' as const };
+          if (sig === 'WATCH') return { label: 'Theo Dõi', tone: 'EPIC' as const };
+          return { label: 'Tránh / Rủi Ro', tone: 'SPECIAL' as const };
+        };
+
+        return (
+          <div className="space-y-4">
+            <LiquidGlassCard variant="elevated" className="p-5 space-y-4">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Brain className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+                      <span>AI Dự Đoán Tối Ưu Bazaar Flipping</span>
+                    </h2>
+                    {aiPlan.activeMayor && (
+                      <LiquidGlassBadge label={`Mayor: ${aiPlan.activeMayor}`} tone="LEGENDARY" />
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-zinc-300">
+                    Mô hình chấm điểm định lượng 6 nhân tố thời gian thực: thanh khoản 7 ngày, áp lực cung/cầu, thời gian khớp lệnh, chống thao túng giá, biên lãi sau thuế &amp; tác nhân Mayor hiện tại.
+                  </p>
+                </div>
+                <LiquidGlassButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={handleRefreshBz}
+                  disabled={refreshingBz}
+                  className="shrink-0"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${refreshingBz ? 'animate-spin' : ''}`} />
+                  <span>Phân tích lại</span>
+                </LiquidGlassButton>
+              </div>
+
+              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-4">
+                <div>
+                  <div className="flex min-h-[22px] items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Ngân sách (Coins)
+                    </label>
+                    {syncedProfile && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const val = Math.max(
+                            1000,
+                            Math.round(syncedProfile.purse + syncedProfile.bankBalance)
+                          );
+                          setBudget(val);
+                          setBudgetInput(String(val));
+                          setBudgetError(null);
+                        }}
+                        className="text-[11px] font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer whitespace-nowrap"
+                      >
+                        Dùng Purse+Bank
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={budgetInput}
+                    onChange={(e) => handleBudgetChange(e.target.value)}
+                    onBlur={commitBudgetInput}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commitBudgetInput();
+                      }
+                    }}
+                    placeholder="vd: 1m, 5m, 1000000"
+                    className={`mt-1.5 h-11 w-full rounded-xl border bg-slate-50 px-3.5 font-mono text-sm text-slate-900 placeholder-slate-400 outline-none dark:bg-black/40 dark:text-white ${
+                      budgetError
+                        ? 'border-rose-500 focus:border-rose-500 dark:border-rose-400'
+                        : 'border-slate-200 focus:border-sky-500 dark:border-white/15'
+                    }`}
+                  />
+                  {budgetError && (
+                    <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">{budgetError}</p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex min-h-[22px] items-center">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Khẩu vị rủi ro AI
+                    </label>
+                  </div>
+                  <CustomSelect
+                    className="mt-1.5"
+                    value={aiRiskProfile}
+                    onChange={(v) => setAiRiskProfile(v as FlipRiskProfile)}
+                    options={[
+                      { value: 'safe', label: 'An toàn (thanh khoản cao, ổn định)' },
+                      { value: 'balanced', label: 'Cân bằng (lãi/giờ & an toàn)' },
+                      { value: 'aggressive', label: 'Mạo hiểm (ưu tiên ROI & biên lãi)' },
+                    ]}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex min-h-[22px] items-center">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Số lệnh song song
+                    </label>
+                  </div>
+                  <CustomSelect
+                    className="mt-1.5"
+                    value={aiMaxSlots}
+                    onChange={(v) => setAiMaxSlots(Number(v))}
+                    options={[
+                      { value: 1, label: '1 mặt hàng (tập trung vốn)' },
+                      { value: 3, label: '3 mặt hàng (cân bằng tối ưu)' },
+                      { value: 5, label: '5 mặt hàng (đa dạng rủi ro)' },
+                    ]}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex min-h-[22px] items-center">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                      Lọc tên vật phẩm
+                    </label>
+                  </div>
+                  <div className="relative mt-1.5">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                    <input
+                      value={aiSearch}
+                      onChange={(e) => setAiSearch(e.target.value)}
+                      placeholder="vd: Gemstone, Enchanted..."
+                      className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                    />
+                  </div>
+                </div>
+              </div>
+            </LiquidGlassCard>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <LiquidGlassCard className="p-4">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Tổng vốn AI phân bổ</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-slate-900 dark:text-white">
+                  {formatCoins(aiPlan.totalAllocated)}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Ngân sách: {formatCoins(budget)} ({aiPlan.allocations.length} lệnh)
+                </div>
+              </LiquidGlassCard>
+              <LiquidGlassCard className="p-4">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Lãi ròng dự kiến / vòng</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+                  +{formatCoins(aiPlan.totalExpectedProfit)}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Đã trừ thuế {(taxRate * 100).toFixed(2)}%</div>
+              </LiquidGlassCard>
+              <LiquidGlassCard className="p-4">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Ước tính lãi / giờ</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-sky-700 dark:text-sky-300">
+                  +{formatCoins(aiPlan.totalExpectedHourly)}/h
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Theo lưu lượng movingWeek thật</div>
+              </LiquidGlassCard>
+              <LiquidGlassCard className="p-4">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Điểm AI trung bình</div>
+                <div className="mt-1 font-mono text-2xl font-bold text-violet-700 dark:text-violet-300">
+                  {aiPlan.avgAiScore}/100
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Cập nhật từ dữ liệu Bazaar Live</div>
+              </LiquidGlassCard>
+            </div>
+
+            {aiPlan.allocations.length === 0 ? (
+              <LiquidGlassCard className="p-8 text-center space-y-2">
+                <Brain className="mx-auto h-8 w-8 text-slate-400 dark:text-zinc-500" />
+                <div className="font-display text-base font-bold text-slate-800 dark:text-zinc-100">
+                  Chưa tìm thấy cơ hội đủ an toàn ở bộ lọc hiện tại
+                </div>
+                <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  Thử tăng ngân sách, xóa từ khóa lọc hoặc chuyển khẩu vị rủi ro sang Cân bằng / Mạo hiểm.
+                </p>
+              </LiquidGlassCard>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                    Kế Hoạch Đặt Lệnh AI Đề Xuất ({aiPlan.allocations.length} mặt hàng)
+                  </h3>
+                  <span className="text-xs text-slate-500 dark:text-zinc-400">
+                    Đặt Buy Order trước → khớp xong đặt Sell Offer
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  {aiPlan.allocations.map((alloc) => {
+                    const { item } = alloc;
+                    const badge = signalMeta(item.signal);
+                    return (
+                      <LiquidGlassCard key={item.id} className="p-4 flex flex-col gap-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenWiki({ title: item.displayName, itemId: item.id })}
+                            className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer group"
+                          >
+                            <WikiAssetIcon assetMap={assetMap} name={item.displayName} size="sm" rounded="lg" />
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-sm text-slate-900 group-hover:text-sky-700 dark:text-white dark:group-hover:text-sky-300">
+                                {item.displayName}
+                              </div>
+                              <div className="font-mono text-[11px] text-slate-500 dark:text-zinc-400">
+                                Điểm AI: <strong>{item.aiScore}/100</strong> • Tin cậy {item.confidencePct}%
+                              </div>
+                            </div>
+                          </button>
+                          <LiquidGlassBadge label={badge.label} tone={badge.tone} />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-xl border border-sky-200 bg-sky-50/80 p-2.5 dark:border-sky-400/20 dark:bg-sky-500/10">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                              1. Đặt MUA (Buy Order)
+                            </div>
+                            <div className="mt-1 font-mono font-bold text-slate-900 dark:text-white">
+                              {formatCoins(item.buyOrderPrice)}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-slate-600 dark:text-zinc-300">
+                              SL: <strong>{alloc.qty.toLocaleString('en-US')}</strong> ({alloc.sharePct}% vốn)
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-zinc-400">
+                              Ước tính khớp: ~{item.estBuyFillMin} phút
+                            </div>
+                          </div>
+
+                          <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-2.5 dark:border-emerald-400/20 dark:bg-emerald-500/10">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                              2. Đặt BÁN (Sell Offer)
+                            </div>
+                            <div className="mt-1 font-mono font-bold text-slate-900 dark:text-white">
+                              {formatCoins(item.sellOfferPrice)}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-emerald-700 dark:text-emerald-300 font-semibold">
+                              Lãi: +{formatCoins(alloc.expectedProfit)} ({item.roiPct.toFixed(1)}%)
+                            </div>
+                            <div className="text-[10px] text-slate-500 dark:text-zinc-400">
+                              Ước tính khớp: ~{item.estSellFillMin} phút
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1 text-[11px]">
+                          {item.reasons.map((r, idx) => (
+                            <div key={idx} className="text-slate-700 dark:text-zinc-200">
+                              • {r}
+                            </div>
+                          ))}
+                          {item.warnings.map((w, idx) => (
+                            <div key={idx} className="text-amber-700 dark:text-amber-300 flex items-start gap-1">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                              <span>{w}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </LiquidGlassCard>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <LiquidGlassCard className="p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  Top 20 Xếp Hạng AI (Phương án thay thế)
+                </h3>
+                <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Nhấn tên vật phẩm để mở Wiki &amp; giá trực tiếp
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[780px] text-left text-xs">
+                  <thead className="border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500 dark:border-white/10 dark:text-zinc-400">
+                    <tr>
+                      <th className="py-2 pr-3">Mặt hàng</th>
+                      <th className="py-2 px-2 text-center">Tín hiệu</th>
+                      <th className="py-2 px-2 text-right">Điểm AI</th>
+                      <th className="py-2 px-2 text-right">Buy Order (+0.1)</th>
+                      <th className="py-2 px-2 text-right">Sell Offer (-0.1)</th>
+                      <th className="py-2 px-2 text-right">ROI</th>
+                      <th className="py-2 px-2 text-right">Lãi/giờ</th>
+                      <th className="py-2 pl-2 text-right">Khớp ước tính</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/70 dark:divide-white/5">
+                    {aiPlan.rankings.map((it) => {
+                      const badge = signalMeta(it.signal);
+                      return (
+                        <tr key={it.id} className="hover:bg-slate-50 dark:hover:bg-white/[0.03]">
+                          <td className="py-2 pr-3">
+                            <button
+                              type="button"
+                              onClick={() => onOpenWiki({ title: it.displayName, itemId: it.id })}
+                              className="flex items-center gap-2 text-left hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
+                            >
+                              <WikiAssetIcon assetMap={assetMap} name={it.displayName} size="sm" rounded="lg" />
+                              <span className="font-medium text-slate-900 dark:text-white">{it.displayName}</span>
+                            </button>
+                          </td>
+                          <td className="py-2 px-2 text-center">
+                            <LiquidGlassBadge label={badge.label} tone={badge.tone} />
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono font-bold text-violet-700 dark:text-violet-300">
+                            {it.aiScore}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono text-sky-700 dark:text-sky-300">
+                            {formatCoins(it.buyOrderPrice)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono text-emerald-700 dark:text-emerald-300">
+                            {formatCoins(it.sellOfferPrice)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono">
+                            {it.roiPct.toFixed(1)}%
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                            +{formatCoins(it.hourlyProfitEst)}/h
+                          </td>
+                          <td className="py-2 pl-2 text-right font-mono text-slate-600 dark:text-zinc-300">
+                            ~{it.estBuyFillMin + it.estSellFillMin}p
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </LiquidGlassCard>
+          </div>
+        );
+      })()}
 
       {subTab === 'flip' && (
         <div className="space-y-4">
@@ -414,6 +776,15 @@ export function CalculatorsView({
                     ]}
                   />
                 </div>
+                <LiquidGlassButton
+                  size="md"
+                  className="h-11 shrink-0"
+                  variant="primary"
+                  onClick={() => setSubTab('ai-flip')}
+                >
+                  <Brain className="h-4 w-4" />
+                  <span>Mở AI Dự Đoán Flip</span>
+                </LiquidGlassButton>
                 <LiquidGlassButton
                   size="md"
                   className="h-11 shrink-0"
