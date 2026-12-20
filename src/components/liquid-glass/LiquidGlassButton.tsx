@@ -47,7 +47,7 @@ export function LiquidGlassButton({
       } ${className}`}
       {...rest}
     >
-      <span className="relative z-10 inline-flex items-center gap-inherit">{children}</span>
+      <span className="relative z-10 inline-flex items-center gap-[inherit] leading-none">{children}</span>
     </motion.button>
   );
 }

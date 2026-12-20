@@ -2,7 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { WifiOff, RefreshCw, Loader2 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LiquidGlassFilter } from './components/liquid-glass/LiquidGlassFilter';
-import { LiquidGlassNavbar, type TabId } from './components/liquid-glass/LiquidGlassNavbar';
+import { LiquidGlassNavbar } from './components/liquid-glass/LiquidGlassNavbar';
+import { SectionSubNav } from './components/SectionSubNav';
+import {
+  DEFAULT_SUB_TAB,
+  formatHashRoute,
+  GROUP_SUB_TABS,
+  parseHashRoute,
+  resolveNavTarget,
+  type MainTabId,
+  type NavTarget,
+} from './lib/navigation';
 import {
   CommandSearchModal,
   type SearchableEntry,
@@ -84,7 +94,55 @@ function isValidStoredProfile(p: unknown): p is SyncedPlayerProfile {
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('dashboard');
+  const [activeTab, setActiveTab] = useState<MainTabId>(() => {
+    if (typeof window !== 'undefined') {
+      const parsed = parseHashRoute(window.location.hash);
+      if (parsed) return parsed.main;
+    }
+    return 'dashboard';
+  });
+  const [subTabs, setSubTabs] = useState<Record<MainTabId, string>>(() => {
+    const initial = { ...DEFAULT_SUB_TAB };
+    if (typeof window !== 'undefined') {
+      const parsed = parseHashRoute(window.location.hash);
+      if (parsed?.sub) initial[parsed.main] = parsed.sub;
+    }
+    return initial;
+  });
+
+  const navigateTo = useCallback((target: NavTarget) => {
+    const resolved = resolveNavTarget(target);
+    setActiveTab(resolved.main);
+    if (resolved.sub) {
+      setSubTabs((prev) => ({ ...prev, [resolved.main]: resolved.sub! }));
+    }
+  }, []);
+
+  const selectSubTab = useCallback((main: MainTabId, sub: string) => {
+    setActiveTab(main);
+    setSubTabs((prev) => ({ ...prev, [main]: sub }));
+  }, []);
+
+  useEffect(() => {
+    const sub = GROUP_SUB_TABS[activeTab] ? subTabs[activeTab] : undefined;
+    const nextHash = formatHashRoute(activeTab, sub);
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [activeTab, subTabs]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      if (!parsed) return;
+      setActiveTab(parsed.main);
+      if (parsed.sub) {
+        setSubTabs((prev) => ({ ...prev, [parsed.main]: parsed.sub! }));
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [wikiTarget, setWikiTarget] = useState<WikiDrawerTarget | null>(null);
 
@@ -426,7 +484,7 @@ export function App() {
 
       <LiquidGlassNavbar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={navigateTo}
         onOpenSearch={() => setSearchOpen(true)}
         apiOnline={apiOnline}
         theme={theme}
@@ -455,7 +513,14 @@ export function App() {
             </button>
           </div>
         )}
-        <ErrorBoundary key={activeTab}>
+        {GROUP_SUB_TABS[activeTab] && (
+          <SectionSubNav
+            items={GROUP_SUB_TABS[activeTab]!}
+            activeId={subTabs[activeTab]}
+            onSelect={(sub) => selectSubTab(activeTab, sub)}
+          />
+        )}
+        <ErrorBoundary key={`${activeTab}:${subTabs[activeTab]}`}>
           <Suspense
             fallback={
               <div className="m3-surface-1 flex items-center justify-center gap-2.5 rounded-2xl p-12 text-sm text-slate-600 dark:text-zinc-300">
@@ -475,29 +540,11 @@ export function App() {
                 selectedRank={selectedRank}
                 onChangeRank={setSelectedRank}
                 syncedProfile={syncedProfile}
-                onNavigateTab={setActiveTab}
+                onNavigateTab={navigateTo}
                 onOpenWiki={setWikiTarget}
               />
             )}
-            {activeTab === 'profile' && (
-              <PlayerProfileView
-                account={syncedAccount}
-                profile={syncedProfile}
-                onSynced={handlePlayerSynced}
-                onDisconnect={handleDisconnectPlayer}
-              />
-            )}
-            {activeTab === 'map' && (
-              <WorldMapView
-                assetMap={assetMap}
-                islandMaps={islandMaps}
-                fairySouls={fairySouls}
-                collectedFairySouls={collectedFairySouls}
-                onToggleFairySoul={toggleFairySoul}
-                onOpenWiki={setWikiTarget}
-              />
-            )}
-            {activeTab === 'roadmap' && (
+            {activeTab === 'progression' && subTabs.progression === 'roadmap' && (
               <RoadmapView
                 completedIds={completedIds}
                 assetMap={assetMap}
@@ -508,14 +555,43 @@ export function App() {
                 onImportProgress={(ids) =>
                   setCompletedIds(new Set(ids.filter((id) => VALID_ROADMAP_IDS.has(id))))
                 }
-                onNavigateTab={setActiveTab}
+                onNavigateTab={navigateTo}
                 onOpenWiki={setWikiTarget}
               />
             )}
-            {activeTab === 'quests' && (
+            {activeTab === 'progression' && subTabs.progression === 'quests' && (
               <QuestsView assetMap={assetMap} onOpenWiki={setWikiTarget} />
             )}
-            {activeTab === 'encyclopedia' && (
+            {activeTab === 'progression' && subTabs.progression === 'profile' && (
+              <PlayerProfileView
+                account={syncedAccount}
+                profile={syncedProfile}
+                onSynced={handlePlayerSynced}
+                onDisconnect={handleDisconnectPlayer}
+              />
+            )}
+            {activeTab === 'world' && subTabs.world === 'map' && (
+              <WorldMapView
+                assetMap={assetMap}
+                islandMaps={islandMaps}
+                fairySouls={fairySouls}
+                collectedFairySouls={collectedFairySouls}
+                onToggleFairySoul={toggleFairySoul}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'world' && subTabs.world === 'events' && (
+              <EventsAndGuidesView assetMap={assetMap} onOpenWiki={setWikiTarget} />
+            )}
+            {activeTab === 'codex' && subTabs.codex === 'crafting' && (
+              <CraftingView
+                bazaar={bazaar}
+                assetMap={assetMap}
+                selectedRank={selectedRank}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'codex' && subTabs.codex === 'encyclopedia' && (
               <EncyclopediaView
                 wikiIndex={wikiIndex}
                 hypixelItems={hypixelItems}
@@ -525,29 +601,14 @@ export function App() {
                 bazaar={bazaar}
                 assetMap={assetMap}
                 onOpenWiki={setWikiTarget}
-                onNavigateTab={setActiveTab}
+                onNavigateTab={navigateTo}
               />
             )}
-            {activeTab === 'market' && (
-              <MarketView
-                bazaar={bazaar}
-                bazaarUpdatedAt={bazaarUpdatedAt}
-                liveItems={liveItems}
-                assetMap={assetMap}
-                onRefreshBazaar={() => loadMarketAndElection(true)}
-                onOpenWiki={setWikiTarget}
-              />
-            )}
-            {activeTab === 'crafting' && (
-              <CraftingView
-                bazaar={bazaar}
-                assetMap={assetMap}
-                selectedRank={selectedRank}
-                onOpenWiki={setWikiTarget}
-              />
-            )}
-            {activeTab === 'calculators' && (
+            {activeTab === 'economy' && (subTabs.economy === 'ai-flip' || subTabs.economy === 'flip') && (
               <CalculatorsView
+                mode="economy"
+                forcedSubTab={subTabs.economy === 'flip' ? 'flip' : 'ai-flip'}
+                onSwitchSubTab={(sub) => selectSubTab('economy', sub)}
                 bazaar={bazaar}
                 bazaarUpdatedAt={bazaarUpdatedAt}
                 liveItems={liveItems}
@@ -558,8 +619,28 @@ export function App() {
                 onOpenWiki={setWikiTarget}
               />
             )}
-            {activeTab === 'events' && (
-              <EventsAndGuidesView assetMap={assetMap} onOpenWiki={setWikiTarget} />
+            {activeTab === 'economy' && subTabs.economy === 'market' && (
+              <MarketView
+                bazaar={bazaar}
+                bazaarUpdatedAt={bazaarUpdatedAt}
+                liveItems={liveItems}
+                assetMap={assetMap}
+                onRefreshBazaar={() => loadMarketAndElection(true)}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'tools' && (
+              <CalculatorsView
+                mode="tools"
+                bazaar={bazaar}
+                bazaarUpdatedAt={bazaarUpdatedAt}
+                liveItems={liveItems}
+                election={election}
+                onRefreshBazaar={() => loadMarketAndElection(true)}
+                assetMap={assetMap}
+                syncedProfile={syncedProfile}
+                onOpenWiki={setWikiTarget}
+              />
             )}
           </Suspense>
         </ErrorBoundary>
@@ -570,7 +651,7 @@ export function App() {
         onClose={() => setSearchOpen(false)}
         entries={searchEntries}
         assetMap={assetMap}
-        onNavigateTab={setActiveTab}
+        onNavigateTab={navigateTo}
         onOpenWiki={setWikiTarget}
       />
 

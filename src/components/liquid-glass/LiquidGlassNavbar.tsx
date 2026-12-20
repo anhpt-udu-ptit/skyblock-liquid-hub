@@ -1,36 +1,25 @@
 import {
   BookOpen,
-  Calculator,
-  Calendar,
   Compass,
-  Hammer,
   LayoutDashboard,
   Map,
   Moon,
-  ScrollText,
   Search,
   Sun,
   TrendingUp,
   User,
+  Wrench,
 } from 'lucide-react';
 import { LiquidGlassButton } from './LiquidGlassButton';
 import { RANK_CONFIGS, RANK_LIST, type PlayerRank } from '../../lib/rankConfig';
 import type { SyncedPlayerProfile } from '../../lib/playerApi';
+import type { MainTabId, NavTarget } from '../../lib/navigation';
 
-export type TabId =
-  | 'dashboard'
-  | 'profile'
-  | 'map'
-  | 'roadmap'
-  | 'quests'
-  | 'encyclopedia'
-  | 'market'
-  | 'crafting'
-  | 'calculators'
-  | 'events';
+// Re-exported for compatibility with existing type imports.
+export type TabId = NavTarget;
 
 interface NavItem {
-  id: TabId;
+  id: MainTabId;
   label: string;
   shortLabel: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -38,20 +27,16 @@ interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Tổng Quan', shortLabel: 'Home', icon: LayoutDashboard },
-  { id: 'profile', label: 'Hồ Sơ', shortLabel: 'Profile', icon: User },
-  { id: 'map', label: 'Bản Đồ', shortLabel: 'Map', icon: Map },
-  { id: 'roadmap', label: 'Roadmap', shortLabel: 'Road', icon: Compass },
-  { id: 'quests', label: 'Nhiệm Vụ', shortLabel: 'Quest', icon: ScrollText },
-  { id: 'encyclopedia', label: 'Kho Wiki', shortLabel: 'Wiki', icon: BookOpen },
-  { id: 'market', label: 'Thị Trường', shortLabel: 'Market', icon: TrendingUp },
-  { id: 'crafting', label: 'Chế Tạo', shortLabel: 'Craft', icon: Hammer },
-  { id: 'calculators', label: 'Tính Toán', shortLabel: 'Calc', icon: Calculator },
-  { id: 'events', label: 'Sự Kiện', shortLabel: 'Events', icon: Calendar },
+  { id: 'progression', label: 'Lộ Trình', shortLabel: 'Lộ Trình', icon: Compass },
+  { id: 'world', label: 'Thế Giới', shortLabel: 'Thế Giới', icon: Map },
+  { id: 'codex', label: 'Wiki & Chế Tạo', shortLabel: 'Wiki', icon: BookOpen },
+  { id: 'economy', label: 'Kinh Tế', shortLabel: 'Kinh Tế', icon: TrendingUp },
+  { id: 'tools', label: 'Công Cụ', shortLabel: 'Công Cụ', icon: Wrench },
 ];
 
 interface LiquidGlassNavbarProps {
-  activeTab: TabId;
-  onSelectTab: (tab: TabId) => void;
+  activeTab: MainTabId;
+  onSelectTab: (tab: NavTarget) => void;
   onOpenSearch: () => void;
   apiOnline: boolean | null;
   theme: 'light' | 'dark';
@@ -82,19 +67,29 @@ export function LiquidGlassNavbar({
     const next = RANK_LIST[(idx + 1) % RANK_LIST.length];
     onChangeRank(next.id);
   };
+
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-2.5 sm:px-5 lg:px-6">
-        <div className="liquid-glass-surface mx-auto flex w-full max-w-[1920px] items-center justify-between gap-2 rounded-2xl px-2.5 py-2">
+        <div className="liquid-glass-surface mx-auto flex w-full max-w-[1920px] items-center justify-between gap-3 rounded-2xl px-3 py-2">
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-600/20 bg-sky-600 font-display text-sm font-bold text-white dark:border-sky-400/35 dark:bg-sky-500/20 dark:text-sky-100">
+            <button
+              type="button"
+              onClick={() => onSelectTab('dashboard')}
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-600/20 bg-sky-600 font-display text-sm font-bold text-white transition-opacity hover:opacity-90 dark:border-sky-400/35 dark:bg-sky-500/20 dark:text-sky-100 cursor-pointer"
+              aria-label="Về Tổng Quan"
+            >
               SB
-            </div>
+            </button>
             <div className="hidden sm:block">
               <div className="flex items-center gap-1.5">
-                <span className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('dashboard')}
+                  className="font-display text-sm font-bold tracking-tight text-slate-900 dark:text-white cursor-pointer"
+                >
                   SkyBlock Hub
-                </span>
+                </button>
                 <button
                   type="button"
                   onClick={cycleRank}
@@ -119,7 +114,7 @@ export function LiquidGlassNavbar({
             </div>
           </div>
 
-          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto no-scrollbar xl:flex">
+          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -132,7 +127,7 @@ export function LiquidGlassNavbar({
                   active={active}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onSelectTab(item.id)}
-                  className="shrink-0 whitespace-nowrap !px-2 text-xs 2xl:!px-2.5"
+                  className="shrink-0 whitespace-nowrap !px-3 !py-2 text-xs"
                 >
                   <Icon className="h-3.5 w-3.5" />
                   <span>{item.label}</span>
@@ -145,7 +140,7 @@ export function LiquidGlassNavbar({
             <button
               type="button"
               onClick={() => onSelectTab('profile')}
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 cursor-pointer"
+              className="flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 cursor-pointer"
               title="Đồng bộ tài khoản Minecraft"
             >
               {syncedProfile ? (
@@ -162,7 +157,7 @@ export function LiquidGlassNavbar({
               ) : (
                 <>
                   <User className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
-                  <span className="hidden 2xl:inline">Đồng bộ IGN</span>
+                  <span className="hidden xl:inline">Đồng bộ IGN</span>
                 </>
               )}
             </button>
@@ -174,14 +169,15 @@ export function LiquidGlassNavbar({
               onClick={onOpenSearch}
               aria-label="Tìm kiếm nhanh"
               title="Tìm kiếm nhanh (Ctrl+K)"
+              className="h-8"
             >
               <Search className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
-              <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-black/40 dark:text-zinc-300 2xl:inline">
+              <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-black/40 dark:text-zinc-300 xl:inline">
                 Ctrl K
               </kbd>
             </LiquidGlassButton>
 
-            <div className="hidden lg:flex items-center rounded-xl border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.06] p-0.5 text-[11px] font-mono">
+            <div className="hidden xl:flex h-8 items-center rounded-xl border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.06] p-0.5 text-[11px] font-mono">
               <button
                 type="button"
                 onClick={() => onChangeUiScale(Math.max(85, uiScale - 5))}
@@ -215,6 +211,7 @@ export function LiquidGlassNavbar({
               onClick={onToggleTheme}
               title={theme === 'light' ? 'Chuyển sang Dark Mode' : 'Chuyển sang Light Mode'}
               aria-label="Đổi giao diện Sáng/Tối"
+              className="h-8 w-8 !px-0"
             >
               {theme === 'light' ? (
                 <Moon className="h-3.5 w-3.5 text-slate-700" />
@@ -226,9 +223,9 @@ export function LiquidGlassNavbar({
         </div>
       </header>
 
-      {/* Mobile & Tablet Bottom Glass Dock */}
-      <nav className="fixed inset-x-1.5 bottom-2.5 z-40 xl:hidden">
-        <div className="liquid-glass-surface flex items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl px-1.5 py-1.5 sm:grid sm:grid-cols-10 sm:gap-0.5 sm:px-1">
+      {/* Mobile & Tablet Bottom Glass Dock — 6 groups fit without scrolling */}
+      <nav aria-label="Điều hướng di động" className="fixed inset-x-2 bottom-2.5 z-40 lg:hidden">
+        <div className="liquid-glass-surface grid grid-cols-6 gap-1 rounded-2xl p-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -238,14 +235,14 @@ export function LiquidGlassNavbar({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex min-w-[58px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-[10px] font-medium transition-colors cursor-pointer sm:min-w-0 sm:px-0.5 sm:text-[9px] ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-sky-600 text-white dark:bg-sky-500/20 dark:text-sky-200'
+                    ? 'bg-sky-600 text-white shadow-xs dark:bg-sky-500/25 dark:text-sky-200'
                     : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span className="w-full truncate text-center">{item.shortLabel}</span>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="w-full truncate text-center leading-tight">{item.shortLabel}</span>
               </button>
             );
           })}

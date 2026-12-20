@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { CalendarCheck2, CheckCircle2, ChevronDown, Circle, RotateCcw } from 'lucide-react';
 import { LiquidGlassCard } from './liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from './liquid-glass/LiquidGlassButton';
+import { WikiLinkedText } from './WikiLinkedText';
+import type { WikiDrawerTarget } from './liquid-glass/WikiLiveDrawer';
 
 interface DailyTask {
   id: string;
@@ -107,7 +109,11 @@ function getTodayKey() {
   return `${y}-${m}-${day}`;
 }
 
-export function DailyChecklistCard() {
+interface DailyChecklistCardProps {
+  onOpenWiki?: (target: WikiDrawerTarget) => void;
+}
+
+export function DailyChecklistCard({ onOpenWiki }: DailyChecklistCardProps = {}) {
   const [checked, setChecked] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -146,7 +152,7 @@ export function DailyChecklistCard() {
       <div className="mb-4 flex items-center justify-between gap-2">
         <div>
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-            <CalendarCheck2 className="h-5 w-5 text-sky-600 dark:text-sky-400" /> Việc Hằng Ngày Cho F2P
+            <CalendarCheck2 className="h-5 w-5 text-sky-600 dark:text-sky-400" /> Việc Hằng Ngày SkyBlock
           </h2>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
             Tự động làm mới mỗi ngày ({getTodayKey()}) • {checked.length}/{DAILY_TASKS.length} hoàn thành • Bấm mũi tên để xem hướng dẫn chi tiết
@@ -177,6 +183,7 @@ export function DailyChecklistCard() {
             >
               <div className="flex items-center justify-between gap-2 p-3">
                 <button
+                  type="button"
                   onClick={() => toggle(task.id)}
                   className="flex flex-1 items-start gap-3 text-left cursor-pointer"
                 >
@@ -221,7 +228,9 @@ export function DailyChecklistCard() {
                   </div>
                   <ol className="list-decimal space-y-1 pl-4">
                     {task.steps.map((s, idx) => (
-                      <li key={idx}>{s}</li>
+                      <li key={idx}>
+                        {onOpenWiki ? <WikiLinkedText text={s} onOpenWiki={onOpenWiki} /> : s}
+                      </li>
                     ))}
                   </ol>
                 </div>

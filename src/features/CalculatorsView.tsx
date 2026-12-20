@@ -41,6 +41,8 @@ import type { SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 
+export type CalcSubTab = 'flip' | 'ai-flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp' | 'fishing';
+
 interface CalculatorsViewProps {
   bazaar: Record<string, BazaarProduct>;
   bazaarUpdatedAt: number | null;
@@ -50,6 +52,9 @@ interface CalculatorsViewProps {
   assetMap: AssetMap;
   syncedProfile: SyncedPlayerProfile | null;
   onOpenWiki: (target: WikiDrawerTarget) => void;
+  mode?: 'economy' | 'tools' | 'all';
+  forcedSubTab?: 'ai-flip' | 'flip';
+  onSwitchSubTab?: (tab: 'ai-flip' | 'flip') => void;
 }
 
 const FAME_RANKS = [
@@ -146,8 +151,24 @@ export function CalculatorsView({
   assetMap,
   syncedProfile,
   onOpenWiki,
+  mode = 'all',
+  forcedSubTab,
+  onSwitchSubTab,
 }: CalculatorsViewProps) {
-  const [subTab, setSubTab] = useState<'flip' | 'ai-flip' | 'cookie' | 'minion' | 'mp' | 'damage' | 'skillxp' | 'fishing'>('flip');
+  const [internalSubTab, setInternalSubTab] = useState<CalcSubTab>(() => {
+    if (mode === 'tools') return 'fishing';
+    if (mode === 'economy') return 'ai-flip';
+    return 'flip';
+  });
+  const subTab: CalcSubTab =
+    mode === 'economy' && forcedSubTab ? forcedSubTab : internalSubTab;
+  const setSubTab = (next: CalcSubTab) => {
+    if (mode === 'economy' && (next === 'ai-flip' || next === 'flip') && onSwitchSubTab) {
+      onSwitchSubTab(next);
+    } else {
+      setInternalSubTab(next);
+    }
+  };
   const [aiRiskProfile, setAiRiskProfile] = useState<FlipRiskProfile>('balanced');
   const [aiMaxSlots, setAiMaxSlots] = useState<number>(3);
   const [aiSearch, setAiSearch] = useState<string>('');
@@ -358,46 +379,61 @@ export function CalculatorsView({
   const xpNeeded = Math.max(0, getXpForLevel(skillTargetLv) - getXpForLevel(skillStartLv));
   const hoursNeeded = xpPerHour > 0 ? xpNeeded / xpPerHour : 0;
 
+  const allTabs: Array<{ id: CalcSubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'ai-flip', label: 'AI Dự Đoán Flip', icon: Brain },
+    { id: 'flip', label: 'Bazaar Flipper', icon: TrendingUp },
+    { id: 'cookie', label: 'Cookie ROI', icon: Cookie },
+    { id: 'minion', label: 'Minion Profit', icon: Cpu },
+    { id: 'mp', label: 'Magical Power', icon: Sparkles },
+    { id: 'damage', label: 'Sát Thương', icon: Swords },
+    { id: 'skillxp', label: 'Skill XP', icon: Award },
+    { id: 'fishing', label: 'Fishing Meta', icon: Fish },
+  ];
+  const visibleTabs =
+    mode === 'tools'
+      ? allTabs.filter((t) => t.id !== 'ai-flip' && t.id !== 'flip')
+      : mode === 'economy'
+      ? []
+      : allTabs;
+
   return (
     <div className="space-y-5">
-      <LiquidGlassCard variant="elevated" className="p-5">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div>
-            <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Bộ Công Cụ Tính Toán SkyBlock (8 Máy Tính)
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-zinc-300">
-              AI dự đoán lật kèo Bazaar, Flipper live, Cookie ROI, Minion, Magical Power, Sát Thương, Skill XP và Fishing Meta.
-            </p>
+      {mode !== 'economy' && (
+        <LiquidGlassCard variant="elevated" className="p-5">
+          <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+            <div>
+              <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                {mode === 'tools'
+                  ? 'Bộ Công Cụ Tính Toán SkyBlock (6 Máy Tính)'
+                  : 'Bộ Công Cụ Tính Toán SkyBlock (8 Máy Tính)'}
+              </h1>
+              <p className="mt-1 text-sm text-slate-600 dark:text-zinc-300">
+                {mode === 'tools'
+                  ? 'Cookie ROI, Minion Profit, Magical Power, Sát Thương, Skill XP và tối ưu Fishing Speed / SCC.'
+                  : 'AI dự đoán lật kèo Bazaar, Flipper live, Cookie ROI, Minion, Magical Power, Sát Thương, Skill XP và Fishing Meta.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {visibleTabs.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <LiquidGlassButton
+                    key={t.id}
+                    type="button"
+                    size="sm"
+                    variant={subTab === t.id ? 'primary' : 'secondary'}
+                    active={subTab === t.id}
+                    onClick={() => setSubTab(t.id)}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{t.label}</span>
+                  </LiquidGlassButton>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: 'ai-flip', label: 'AI Dự Đoán Flip', icon: Brain },
-              { id: 'flip', label: 'Bazaar Flipper', icon: TrendingUp },
-              { id: 'cookie', label: 'Cookie ROI', icon: Cookie },
-              { id: 'minion', label: 'Minion Profit', icon: Cpu },
-              { id: 'mp', label: 'Magical Power', icon: Sparkles },
-              { id: 'damage', label: 'Sát Thương', icon: Swords },
-              { id: 'skillxp', label: 'Skill XP', icon: Award },
-              { id: 'fishing', label: 'Fishing Meta', icon: Fish },
-            ].map((t) => {
-              const Icon = t.icon;
-              return (
-                <LiquidGlassButton
-                  key={t.id}
-                  size="sm"
-                  variant={subTab === t.id ? 'primary' : 'secondary'}
-                  active={subTab === t.id}
-                  onClick={() => setSubTab(t.id as typeof subTab)}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{t.label}</span>
-                </LiquidGlassButton>
-              );
-            })}
-          </div>
-        </div>
-      </LiquidGlassCard>
+        </LiquidGlassCard>
+      )}
 
       {subTab === 'ai-flip' && (() => {
         const signalMeta = (sig: AiSignal) => {
@@ -413,8 +449,8 @@ export function CalculatorsView({
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                      <Brain className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+                    <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-start gap-2">
+                      <Brain className="h-5 w-5 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
                       <span>AI Dự Đoán Tối Ưu Bazaar Flipping</span>
                     </h2>
                     {aiPlan.activeMayor && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Award,
@@ -39,10 +39,14 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
   const [featureCat, setFeatureCat] = useState<string>('ALL');
   const [expandedEventIds, setExpandedEventIds] = useState<Set<string>>(() => new Set());
   const [copiedCoords, setCopiedCoords] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
   }, []);
 
   const toggleEventDetail = (id: string) => {
@@ -57,7 +61,11 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki }: EventsAndGuidesVie
   const copyCoords = (coords: string) => {
     Promise.resolve(navigator.clipboard?.writeText(coords)).catch(() => {});
     setCopiedCoords(coords);
-    setTimeout(() => setCopiedCoords(null), 1500);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedCoords(null);
+      copyTimerRef.current = null;
+    }, 1500);
   };
 
   const q = query.trim().toLowerCase();

@@ -21,7 +21,7 @@ export function LiquidGlassBadge({ label, tone = 'INFO', className = '' }: Liqui
   const style = TONE_MAP[tone] ?? TONE_MAP.INFO;
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${style} ${className}`}
+      className={`inline-flex shrink-0 whitespace-nowrap items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${style} ${className}`}
     >
       {label}
     </span>

@@ -235,10 +235,22 @@ export function WorldMapView({
     setPan({ x: 0, y: 0 });
   };
 
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
   const copyText = (text: string) => {
     Promise.resolve(navigator.clipboard?.writeText(text)).catch(() => {});
     setCopiedCoords(text);
-    setTimeout(() => setCopiedCoords(null), 1500);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedCoords(null);
+      copyTimerRef.current = null;
+    }, 1500);
   };
 
   return (

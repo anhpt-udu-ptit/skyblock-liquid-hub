@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Check,
@@ -18,6 +18,7 @@ import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton'
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
+import { WikiLinkedText } from '../components/WikiLinkedText';
 import type { AssetMap } from '../lib/assetMap';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 
@@ -34,6 +35,7 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
   const [query, setQuery] = useState('');
   const [islandFilter, setIslandFilter] = useState<string>('ALL');
   const [copiedCoords, setCopiedCoords] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   const [completedSteps, setCompletedSteps] = useState<Set<string>>(() => {
     try {
@@ -130,8 +132,18 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
   const copyText = (text: string) => {
     Promise.resolve(navigator.clipboard?.writeText(text)).catch(() => {});
     setCopiedCoords(text);
-    setTimeout(() => setCopiedCoords(null), 1500);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedCoords(null);
+      copyTimerRef.current = null;
+    }, 1500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const selectedDoneCount = selected.steps.filter((s) => completedSteps.has(s.id)).length;
   const selectedAllDone = selectedDoneCount === selected.steps.length;
@@ -236,6 +248,18 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
 
         {/* Questline Detail & Steps Timeline */}
         <LiquidGlassCard variant="elevated" className="p-6 lg:col-span-8">
+          {filteredQuestlines.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-center space-y-2">
+              <ScrollText className="h-8 w-8 text-slate-400 dark:text-zinc-500" />
+              <div className="font-display text-lg font-bold text-slate-800 dark:text-zinc-100">
+                Không tìm thấy chuỗi nhiệm vụ phù hợp
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Thử đổi từ khóa tìm kiếm hoặc chọn bộ lọc &ldquo;Mọi đảo&rdquo;.
+              </p>
+            </div>
+          ) : (
+          <>
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4 dark:border-white/10">
             <div className="flex items-start gap-3.5">
               <WikiAssetIcon assetMap={assetMap} name={selected.wikiTitle} size="lg" />
@@ -327,36 +351,41 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
                   }`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleStep(step.id)}
-                      className="flex flex-1 items-start gap-3 text-left cursor-pointer"
-                    >
-                      {done ? (
-                        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                      ) : (
-                        <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-400 hover:text-sky-600 dark:text-zinc-400 dark:hover:text-sky-300" />
-                      )}
-                      <div>
+                    <div className="flex flex-1 items-start gap-3 text-left min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleStep(step.id)}
+                        aria-label={done ? `Bỏ đánh dấu bước ${idx + 1}` : `Hoàn thành bước ${idx + 1}`}
+                        className="mt-0.5 shrink-0 cursor-pointer"
+                      >
+                        {done ? (
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Circle className="h-5 w-5 text-slate-400 hover:text-sky-600 dark:text-zinc-400 dark:hover:text-sky-300" />
+                        )}
+                      </button>
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded bg-sky-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
                             Bước {idx + 1}
                           </span>
-                          <span
-                            className={`font-semibold text-sm ${
+                          <button
+                            type="button"
+                            onClick={() => toggleStep(step.id)}
+                            className={`text-left font-semibold text-sm cursor-pointer hover:text-sky-700 dark:hover:text-sky-300 ${
                               done
                                 ? 'line-through text-slate-400 dark:text-zinc-400'
                                 : 'text-slate-900 dark:text-white'
                             }`}
                           >
                             {step.title}
-                          </span>
+                          </button>
                         </div>
                         <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
-                          {step.objective}
+                          <WikiLinkedText text={step.objective} onOpenWiki={onOpenWiki} />
                         </p>
                       </div>
-                    </button>
+                    </div>
 
                     <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       <button
@@ -390,18 +419,18 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
                     <div className="mt-3 ml-8 space-y-1.5 text-xs">
                       {step.requirement && (
                         <div className="text-amber-800 dark:text-amber-300">
-                          <strong>Yêu cầu:</strong> {step.requirement}
+                          <strong>Yêu cầu:</strong> <WikiLinkedText text={step.requirement} onOpenWiki={onOpenWiki} />
                         </div>
                       )}
                       {step.reward && (
                         <div className="text-emerald-700 dark:text-emerald-300">
-                          <strong>Phần thưởng:</strong> {step.reward}
+                          <strong>Phần thưởng:</strong> <WikiLinkedText text={step.reward} onOpenWiki={onOpenWiki} />
                         </div>
                       )}
                       {step.tip && (
                         <div className="flex items-start gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-sky-800 dark:border-sky-400/20 dark:bg-sky-500/10 dark:text-sky-200">
                           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          <span>{step.tip}</span>
+                          <WikiLinkedText text={step.tip} onOpenWiki={onOpenWiki} />
                         </div>
                       )}
                     </div>
@@ -410,6 +439,8 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
               );
             })}
           </div>
+          </>
+          )}
         </LiquidGlassCard>
       </div>
     </div>

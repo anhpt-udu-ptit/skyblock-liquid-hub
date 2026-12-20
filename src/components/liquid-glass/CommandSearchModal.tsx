@@ -24,6 +24,16 @@ interface CommandSearchModalProps {
   onOpenWiki: (target: WikiDrawerTarget) => void;
 }
 
+const GROUP_LABELS: Record<SearchableEntry['group'], string> = {
+  island: 'Đảo',
+  roadmap: 'Roadmap',
+  quest: 'Nhiệm vụ',
+  recipe: 'Công thức',
+  event: 'Sự kiện',
+  wiki: 'Wiki',
+  item: 'Vật phẩm',
+};
+
 export function CommandSearchModal({
   open,
   onClose,
@@ -160,8 +170,8 @@ export function CommandSearchModal({
                           <div className="truncate text-xs text-slate-500 dark:text-zinc-400">{entry.subtitle}</div>
                         </div>
                       </div>
-                      <span className="shrink-0 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] uppercase tracking-wider text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
-                        {entry.group}
+                      <span className="shrink-0 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-[10px] font-medium tracking-wide text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
+                        {GROUP_LABELS[entry.group]}
                       </span>
                     </button>
                   ))}

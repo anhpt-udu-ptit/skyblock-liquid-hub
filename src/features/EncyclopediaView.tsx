@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -93,13 +93,24 @@ export function EncyclopediaView({
   const [itemSort, setItemSort] = useState<'default' | 'tierAsc' | 'tierDesc' | 'bzDesc' | 'bzAsc' | 'npcDesc' | 'nameAsc'>('default');
   const [hideCollectedSouls, setHideCollectedSouls] = useState(false);
   const [copiedCoords, setCopiedCoords] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const [page, setPage] = useState(1);
 
   const copyCoords = (coords: string) => {
     Promise.resolve(navigator.clipboard?.writeText(coords)).catch(() => {});
     setCopiedCoords(coords);
-    setTimeout(() => setCopiedCoords(null), 1500);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => {
+      setCopiedCoords(null);
+      copyTimerRef.current = null;
+    }, 1500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const allCuratedNpcs = useMemo(() => {
     const curated = ISLANDS.flatMap((isl) =>

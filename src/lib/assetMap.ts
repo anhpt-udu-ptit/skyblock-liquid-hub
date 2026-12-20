@@ -23,7 +23,21 @@ const ALIAS_MAP: Record<string, string> = {
   'ench. lapis block': 'enchanted lapis block',
   'ench. quartz block': 'enchanted quartz block',
   aote: 'aspect of the end',
+  aotd: 'aspect of the dragons',
   'radiant orb': 'mana flux power orb',
+  'divan armor': 'armor of divan',
+  'dragon armor': 'strong dragon armor',
+  'finwave equipment': 'finwave set',
+  'ichthyic equipment': 'ichthyic set',
+  'gillsplash equipment': 'gillsplash set',
+  'skyblock levels': 'skyblock menu',
+  'magical power': 'maxwell',
+  slayer: 'maddox the slayer',
+  bazaar: 'bazaar',
+  'the garden': 'the garden',
+  'rift dimension': 'rift dimension',
+  'the rift': 'rift dimension',
+  'heart of the mountain': 'dwarven mines',
 };
 
 export function normalizeAssetKey(raw: string): string {
@@ -39,5 +53,37 @@ export function resolveAssetUrl(assetMap: AssetMap, titleOrId?: string | null): 
   if (!titleOrId) return undefined;
   const normalized = normalizeAssetKey(titleOrId);
   const aliased = ALIAS_MAP[normalized] || normalized;
-  return assetMap[aliased] ?? assetMap[normalized];
+  if (assetMap[aliased]) return assetMap[aliased];
+  if (assetMap[normalized]) return assetMap[normalized];
+
+  // Try stripping parenthetical suffixes like "(Book)", "(AOTE)", "(Lv.100)"
+  const stripped = normalized.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (stripped && stripped !== normalized) {
+    const strippedAlias = ALIAS_MAP[stripped] || stripped;
+    if (assetMap[strippedAlias]) return assetMap[strippedAlias];
+    if (assetMap[stripped]) return assetMap[stripped];
+  }
+
+  // Try converting "... equipment" -> "... set"
+  const target = stripped || normalized;
+  if (target.endsWith(' equipment')) {
+    const setKey = `${target.slice(0, -' equipment'.length)} set`;
+    if (assetMap[setKey]) return assetMap[setKey];
+  }
+
+  // Generic category icon fallbacks when specific variant icon is absent
+  if (target.endsWith(' essence') && assetMap['essence']) {
+    return assetMap['essence'];
+  }
+  if (
+    (normalized.includes('(book)') || target.startsWith('enchantment ')) &&
+    assetMap['enchantment nerd']
+  ) {
+    return assetMap['enchantment nerd'];
+  }
+  if (target.endsWith(' shard') && assetMap['prismarine shard']) {
+    return assetMap['prismarine shard'];
+  }
+
+  return undefined;
 }
