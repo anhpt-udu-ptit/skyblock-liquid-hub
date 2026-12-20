@@ -8,6 +8,8 @@ import {
   type LiveItemMeta,
 } from '../lib/hypixelApi';
 import { formatBazaarDisplayName, isActiveBazaarProduct } from '../lib/bazaarFlip';
+import { checkBazaarItemEligibility, levelsFromProfile } from '../lib/itemRequirements';
+import type { SyncedPlayerProfile } from '../lib/playerApi';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -20,6 +22,7 @@ interface MarketViewProps {
   bazaar: Record<string, BazaarProduct>;
   bazaarUpdatedAt?: number | null;
   liveItems?: Map<string, LiveItemMeta>;
+  syncedProfile?: SyncedPlayerProfile | null;
   assetMap: AssetMap;
   onRefreshBazaar: () => Promise<void>;
   onOpenWiki: (target: WikiDrawerTarget) => void;
@@ -42,6 +45,7 @@ export function MarketView({
   bazaar,
   bazaarUpdatedAt,
   liveItems,
+  syncedProfile,
   assetMap,
   onRefreshBazaar,
   onOpenWiki,
@@ -49,6 +53,8 @@ export function MarketView({
   const [tab, setTab] = useState<'bazaar' | 'ah'>('bazaar');
   const [query, setQuery] = useState('');
   const [onlyWatchlist, setOnlyWatchlist] = useState(false);
+  const [onlyEligible, setOnlyEligible] = useState(false);
+  const playerLevels = useMemo(() => levelsFromProfile(syncedProfile), [syncedProfile]);
   const [bzSort, setBzSort] = useState<'volume' | 'margin' | 'buyDesc' | 'buyAsc'>('volume');
   const [ahTierFilter, setAhTierFilter] = useState<string>('ALL');
   const [ahCatFilter, setAhCatFilter] = useState<string>('ALL');
@@ -75,6 +81,9 @@ export function MarketView({
       }))
       .filter((p) => {
         if (onlyWatchlist && !F2P_WATCHLIST.includes(p.id)) return false;
+        if (onlyEligible && !checkBazaarItemEligibility(p.id, liveItems?.get(p.id), playerLevels).eligible) {
+          return false;
+        }
         if (!q) return true;
         return p.displayName.toLowerCase().includes(q) || p.id.toLowerCase().includes(q);
       })
@@ -85,7 +94,7 @@ export function MarketView({
         return b.buyVolume - a.buyVolume;
       })
       .slice(0, 60);
-  }, [bazaar, liveItems, query, onlyWatchlist, bzSort]);
+  }, [bazaar, liveItems, query, onlyWatchlist, onlyEligible, playerLevels, bzSort]);
 
   const filteredAh = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -214,12 +223,22 @@ export function MarketView({
               <div className="flex items-center gap-2 sm:col-span-3">
                 <LiquidGlassButton
                   size="md"
-                  className="h-11 flex-1"
+                  className="h-11 flex-1 whitespace-nowrap"
                   variant={onlyWatchlist ? 'accent' : 'secondary'}
                   active={onlyWatchlist}
                   onClick={() => setOnlyWatchlist((v) => !v)}
                 >
                   <span>Đồ thiết yếu</span>
+                </LiquidGlassButton>
+                <LiquidGlassButton
+                  size="md"
+                  className="h-11 whitespace-nowrap"
+                  variant={onlyEligible ? 'primary' : 'secondary'}
+                  active={onlyEligible}
+                  onClick={() => setOnlyEligible((v) => !v)}
+                  title="Chỉ hiện vật phẩm đủ cấp độ mua theo hồ sơ / mức mặc định"
+                >
+                  <span>Đủ cấp</span>
                 </LiquidGlassButton>
                 <LiquidGlassButton
                   size="md"

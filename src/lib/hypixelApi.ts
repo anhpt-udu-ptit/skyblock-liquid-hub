@@ -16,6 +16,16 @@ export interface BazaarProduct {
   lastUpdated: number;
 }
 
+export interface ItemRequirement {
+  type: string;
+  skill?: string;
+  level?: number;
+  tier?: number;
+  slayer_boss_type?: string;
+  dungeon_type?: string;
+  requirements?: ItemRequirement[];
+}
+
 export interface LiveItemMeta {
   id: string;
   name: string;
@@ -23,6 +33,7 @@ export interface LiveItemMeta {
   soulbound?: string | null;
   unobtainable?: boolean;
   npcSellPrice?: number | null;
+  requirements?: ItemRequirement[];
 }
 
 export interface ElectionData {
@@ -145,6 +156,7 @@ export async function fetchLiveItemRegistry(force = false): Promise<Map<string, 
       soulbound: item.soulbound ?? null,
       unobtainable: Boolean(item.unobtainable),
       npcSellPrice: typeof item.npc_sell_price === 'number' ? item.npc_sell_price : null,
+      requirements: Array.isArray(item.requirements) ? item.requirements : undefined,
     });
   }
 

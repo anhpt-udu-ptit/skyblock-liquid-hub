@@ -366,6 +366,9 @@ export function App() {
               soulbound: it.soulbound ?? null,
               unobtainable: false,
               npcSellPrice: typeof it.npc_sell_price === 'number' ? it.npc_sell_price : null,
+              requirements: Array.isArray((it as { requirements?: unknown }).requirements)
+                ? (it as { requirements: LiveItemMeta['requirements'] }).requirements
+                : undefined,
             });
           }
           return fallback;
@@ -624,6 +627,7 @@ export function App() {
                 bazaar={bazaar}
                 bazaarUpdatedAt={bazaarUpdatedAt}
                 liveItems={liveItems}
+                syncedProfile={syncedProfile}
                 assetMap={assetMap}
                 onRefreshBazaar={() => loadMarketAndElection(true)}
                 onOpenWiki={setWikiTarget}

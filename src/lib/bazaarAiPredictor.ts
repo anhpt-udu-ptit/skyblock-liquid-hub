@@ -4,6 +4,7 @@ import {
   isActiveBazaarProduct,
   type BazaarFlipCandidate,
 } from './bazaarFlip.ts';
+import { checkBazaarItemEligibility, type PlayerLevels } from './itemRequirements.ts';
 
 export type FlipRiskProfile = 'safe' | 'balanced' | 'aggressive';
 export type AiSignal = 'STRONG_BUY' | 'BUY' | 'WATCH' | 'AVOID';
@@ -16,6 +17,8 @@ export interface AiFlipOptions {
   minWeeklyVolume?: number;
   election?: ElectionData | null;
   searchQuery?: string;
+  onlyEligible?: boolean;
+  playerLevels?: PlayerLevels;
 }
 
 export interface AiFlipCandidate extends BazaarFlipCandidate {
@@ -48,6 +51,7 @@ export interface AiFlipPlan {
   totalExpectedHourly: number;
   avgAiScore: number;
   activeMayor: string | null;
+  filteredByLevelCount: number;
 }
 
 const MAYOR_KEYWORDS: Record<string, { label: string; patterns: string[] }> = {
@@ -119,6 +123,10 @@ export function predictAiBazaarFlips(
 
   for (const p of Object.values(bazaar)) {
     if (!isActiveBazaarProduct(p, liveItems)) continue;
+    if (options.onlyEligible && options.playerLevels) {
+      const check = checkBazaarItemEligibility(p.id, liveItems?.get(p.id), options.playerLevels);
+      if (!check.eligible) continue;
+    }
     if (p.buyMovingWeek < minWeekVol || p.sellMovingWeek < minWeekVol) continue;
 
     const displayName = formatBazaarDisplayName(p.id, liveItems);
@@ -264,6 +272,14 @@ export function buildAiFlipPlan(
   options: AiFlipOptions
 ): AiFlipPlan {
   const maxSlots = clamp(Math.round(options.maxSlots ?? 3), 1, 5);
+  let filteredByLevelCount = 0;
+  if (options.onlyEligible && options.playerLevels) {
+    for (const p of Object.values(bazaar)) {
+      if (!isActiveBazaarProduct(p, liveItems)) continue;
+      const check = checkBazaarItemEligibility(p.id, liveItems?.get(p.id), options.playerLevels);
+      if (!check.eligible) filteredByLevelCount++;
+    }
+  }
   const rankings = predictAiBazaarFlips(bazaar, liveItems, options);
   const activeMayor = options.election?.mayorName ?? null;
 
@@ -318,5 +334,6 @@ export function buildAiFlipPlan(
     totalExpectedHourly,
     avgAiScore,
     activeMayor,
+    filteredByLevelCount,
   };
 }

@@ -1,4 +1,5 @@
 import type { BazaarProduct, LiveItemMeta } from './hypixelApi.ts';
+import { checkBazaarItemEligibility, type PlayerLevels } from './itemRequirements.ts';
 
 const ALLOWED_NON_ITEM_PREFIXES = [
   'ENCHANTMENT_',
@@ -14,6 +15,8 @@ export interface BazaarFlipOptions {
   sortBy: 'profit' | 'hourly' | 'roi' | 'volume';
   hideManipulated: boolean;
   searchQuery?: string;
+  onlyEligible?: boolean;
+  playerLevels?: PlayerLevels;
 }
 
 export interface BazaarFlipCandidate extends BazaarProduct {
@@ -35,6 +38,7 @@ export interface BazaarFlipResult {
     totalRaw: number;
     activeCount: number;
     filteredOutCount: number;
+    filteredByLevelCount: number;
   };
 }
 
@@ -97,8 +101,16 @@ export function computeBazaarFlips(
 
   const q = (options.searchQuery || '').trim().toLowerCase();
   const candidates: BazaarFlipCandidate[] = [];
+  let filteredByLevelCount = 0;
 
   for (const p of activeProducts) {
+    if (options.onlyEligible && options.playerLevels) {
+      const check = checkBazaarItemEligibility(p.id, liveItems?.get(p.id), options.playerLevels);
+      if (!check.eligible) {
+        filteredByLevelCount++;
+        continue;
+      }
+    }
     if (p.buyMovingWeek < options.minWeeklyVolume || p.sellMovingWeek < options.minWeeklyVolume) {
       continue;
     }
@@ -168,6 +180,7 @@ export function computeBazaarFlips(
       totalRaw,
       activeCount: activeProducts.length,
       filteredOutCount,
+      filteredByLevelCount,
     },
   };
 }

@@ -19,6 +19,10 @@ import { formatCoins, type BazaarProduct, type ElectionData, type LiveItemMeta }
 import { computeBazaarFlips, parseBudgetInput } from '../lib/bazaarFlip';
 import { buildAiFlipPlan, type AiSignal, type FlipRiskProfile } from '../lib/bazaarAiPredictor';
 import {
+  levelsFromProfile,
+  type PlayerLevels,
+} from '../lib/itemRequirements';
+import {
   ARMOR_REFORGES,
   computeFishingStats,
   DEFAULT_FISHING_CONFIG,
@@ -172,6 +176,15 @@ export function CalculatorsView({
   const [aiRiskProfile, setAiRiskProfile] = useState<FlipRiskProfile>('balanced');
   const [aiMaxSlots, setAiMaxSlots] = useState<number>(3);
   const [aiSearch, setAiSearch] = useState<string>('');
+  const [onlyEligible, setOnlyEligible] = useState<boolean>(true);
+  const [playerLevels, setPlayerLevels] = useState<PlayerLevels>(() =>
+    levelsFromProfile(syncedProfile)
+  );
+  useEffect(() => {
+    if (syncedProfile) {
+      setPlayerLevels(levelsFromProfile(syncedProfile));
+    }
+  }, [syncedProfile]);
   const [fishingCfg, setFishingCfg] = useState<FishingConfig>(DEFAULT_FISHING_CONFIG);
   const fishingStats = useMemo(() => computeFishingStats(fishingCfg), [fishingCfg]);
 
@@ -318,8 +331,10 @@ export function CalculatorsView({
         sortBy: flipSort,
         hideManipulated,
         searchQuery: flipSearch,
+        onlyEligible,
+        playerLevels,
       }),
-    [bazaar, liveItems, budget, minWeeklyVolume, taxRate, flipSort, hideManipulated, flipSearch]
+    [bazaar, liveItems, budget, minWeeklyVolume, taxRate, flipSort, hideManipulated, flipSearch, onlyEligible, playerLevels]
   );
   const flipCandidates = flipResult.candidates;
   const flipStats = flipResult.stats;
@@ -333,8 +348,72 @@ export function CalculatorsView({
         maxSlots: aiMaxSlots,
         election,
         searchQuery: aiSearch,
+        onlyEligible,
+        playerLevels,
       }),
-    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch]
+    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch, onlyEligible, playerLevels]
+  );
+
+  const renderLevelFilterBar = (filteredCount: number) => (
+    <div className="space-y-2.5 border-t border-slate-200 pt-3 dark:border-white/10">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOnlyEligible((v) => !v)}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              onlyEligible
+                ? 'border-emerald-500 bg-emerald-600 text-white dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+            }`}
+          >
+            {onlyEligible ? '✓ Chỉ hiện đồ đủ cấp độ mua' : 'Chỉ hiện đồ đủ cấp độ mua'}
+          </button>
+          {onlyEligible && filteredCount > 0 && (
+            <LiquidGlassBadge label={`Đã lọc ${filteredCount} món thiếu cấp`} tone="LEGENDARY" />
+          )}
+        </div>
+        {syncedProfile && (
+          <button
+            type="button"
+            onClick={() => setPlayerLevels(levelsFromProfile(syncedProfile))}
+            className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+          >
+            Lấy cấp từ Profile ({syncedProfile.username})
+          </button>
+        )}
+      </div>
+
+      {onlyEligible && (
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
+          {[
+            { key: 'catacombs' as const, label: 'Catacombs', max: 50 },
+            { key: 'combat' as const, label: 'Combat', max: 60 },
+            { key: 'hotm' as const, label: 'HOTM', max: 10 },
+            { key: 'mining' as const, label: 'Mining', max: 60 },
+            { key: 'farming' as const, label: 'Farming', max: 60 },
+            { key: 'garden' as const, label: 'Garden', max: 15 },
+            { key: 'fishing' as const, label: 'Fishing', max: 50 },
+          ].map((f) => (
+            <label key={f.key} className="block text-[11px] text-slate-600 dark:text-zinc-400">
+              <span className="font-semibold">{f.label}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={f.max}
+                value={playerLevels[f.key]}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0)));
+                  setPlayerLevels((prev) => ({ ...prev, [f.key]: val }));
+                }}
+                className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+              />
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
   );
 
   // Cookie ROI
@@ -576,6 +655,7 @@ export function CalculatorsView({
                   </div>
                 </div>
               </div>
+              {renderLevelFilterBar(aiPlan.filteredByLevelCount)}
             </LiquidGlassCard>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -974,6 +1054,7 @@ export function CalculatorsView({
                 <span>Ẩn kèo nghi thao túng giá</span>
               </label>
             </div>
+            {renderLevelFilterBar(flipStats.filteredByLevelCount)}
           </LiquidGlassCard>
 
           <LiquidGlassCard className="overflow-hidden">
