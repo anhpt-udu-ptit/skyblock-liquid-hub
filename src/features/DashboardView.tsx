@@ -10,6 +10,7 @@ import {
   Flame,
   ShieldCheck,
   Sparkles,
+  Trophy,
   User,
 } from 'lucide-react';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
@@ -151,6 +152,10 @@ export function DashboardView({
               <LiquidGlassButton size="sm" variant="secondary" className="!px-3.5 !py-2" onClick={() => onNavigateTab('ai-advisor')}>
                 <Sparkles className="h-4 w-4" />
                 <span>AI Cố Vấn Nâng Cấp</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton size="sm" variant="secondary" className="!px-3.5 !py-2" onClick={() => onNavigateTab('tierlist')}>
+                <Trophy className="h-4 w-4 text-amber-500" />
+                <span>Bảng Xếp Hạng S+++</span>
               </LiquidGlassButton>
               <LiquidGlassButton size="sm" variant="secondary" className="!px-3.5 !py-2" onClick={() => onNavigateTab('map')}>
                 <span>Bản Đồ &amp; NPC</span>

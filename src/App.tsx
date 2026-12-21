@@ -72,6 +72,9 @@ const MarketView = lazy(() =>
 const CraftingView = lazy(() =>
   import('./features/CraftingView').then((m) => ({ default: m.CraftingView }))
 );
+const TierListView = lazy(() =>
+  import('./features/TierListView').then((m) => ({ default: m.TierListView }))
+);
 const CalculatorsView = lazy(() =>
   import('./features/CalculatorsView').then((m) => ({ default: m.CalculatorsView }))
 );
@@ -507,7 +510,15 @@ export function App() {
   }, []);
 
   const searchEntries = useMemo<SearchableEntry[]>(() => {
-    const list: SearchableEntry[] = [];
+    const list: SearchableEntry[] = [
+      {
+        id: 'feature-tierlist',
+        title: 'Bảng Xếp Hạng Tier S+++ → F',
+        subtitle: 'Vũ khí, giáp, trang bị, pet, mũi tên, công cụ & orb',
+        group: 'wiki',
+        tab: 'tierlist',
+      },
+    ];
     for (const isl of ISLANDS) {
       list.push({
         id: `isl-${isl.id}`,
@@ -724,6 +735,15 @@ export function App() {
                 assetMap={assetMap}
                 selectedRank={selectedRank}
                 onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'codex' && subTabs.codex === 'tierlist' && (
+              <TierListView
+                assetMap={assetMap}
+                bazaar={bazaar}
+                syncedProfile={syncedProfile}
+                onOpenWiki={setWikiTarget}
+                onNavigateTab={navigateTo}
               />
             )}
             {activeTab === 'codex' && subTabs.codex === 'encyclopedia' && (

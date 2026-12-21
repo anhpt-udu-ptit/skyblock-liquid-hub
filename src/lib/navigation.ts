@@ -15,6 +15,7 @@ export type NavTarget =
   | 'ai-advisor'
   | 'quests'
   | 'encyclopedia'
+  | 'tierlist'
   | 'market'
   | 'crafting'
   | 'calculators'
@@ -40,6 +41,7 @@ export const GROUP_SUB_TABS: Partial<Record<MainTabId, SubNavItem[]>> = {
   ],
   codex: [
     { id: 'crafting', label: 'Chế Tạo & Trang Bị' },
+    { id: 'tierlist', label: 'Bảng Xếp Hạng (S+++ → F)' },
     { id: 'encyclopedia', label: 'Kho Bách Khoa' },
   ],
   economy: [
@@ -85,6 +87,7 @@ export function resolveNavTarget(target: NavTarget): { main: MainTabId; sub?: st
     case 'events':
       return { main: 'world', sub: target };
     case 'crafting':
+    case 'tierlist':
     case 'encyclopedia':
       return { main: 'codex', sub: target };
     case 'ai-flip':
@@ -124,6 +127,7 @@ export function parseHashRoute(hash: string): { main: MainTabId; sub?: string } 
     'ai-advisor',
     'quests',
     'encyclopedia',
+    'tierlist',
     'market',
     'crafting',
     'calculators',
