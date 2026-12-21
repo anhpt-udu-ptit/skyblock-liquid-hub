@@ -710,6 +710,7 @@ export function App() {
                 nextProfileSyncAt={nextProfileSyncAt}
                 lastProfileDelta={lastProfileDelta}
                 onManualRefresh={() => refreshSyncedProfile(true)}
+                onOpenWiki={setWikiTarget}
               />
             )}
             {activeTab === 'world' && subTabs.world === 'map' && (

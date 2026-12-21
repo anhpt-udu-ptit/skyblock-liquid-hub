@@ -31,6 +31,17 @@ export interface PlayerSlayerEntry {
   xp: number;
 }
 
+export interface PlayerTuningSlot {
+  health: number;
+  defense: number;
+  speed: number;
+  strength: number;
+  criticalDamage: number;
+  criticalChance: number;
+  intelligence: number;
+  attackSpeed: number;
+}
+
 export interface SyncedPlayerProfile {
   username: string;
   uuid: string;
@@ -70,6 +81,12 @@ export interface SyncedPlayerProfile {
   };
   collections?: Record<string, number>;
   collectionTiers?: Record<string, number>;
+  bestiaryMilestone?: number;
+  petScore?: number;
+  petScoreMagicFind?: number;
+  tuningSlot?: PlayerTuningSlot;
+  hotmNodes?: Record<string, number>;
+  gardenPlotsUnlocked?: number;
   syncedAt: string;
 }
 
@@ -350,6 +367,50 @@ export async function fetchPlayerProfile(
     : undefined;
   const collectionTiers = extractNumberRecord(rawCollectionTiers);
 
+  const bestiaryMilestone = Math.max(
+    0,
+    Math.floor(Number(d.stats?.bestiary?.milestone || d.stats?.bestiary?.claimedMilestone || 0))
+  );
+  const petScore = Math.max(0, Math.floor(Number(d.stats?.miscStats?.highestPetScore || 0)));
+  const rawPetRewards = Array.isArray(d.stats?.miscStats?.unlockedPetScoreRewards)
+    ? d.stats.miscStats.unlockedPetScoreRewards
+    : [];
+  let petScoreMagicFind = 0;
+  for (const r of rawPetRewards) {
+    const mf = Number(r?.stats?.magic_find || 0);
+    if (Number.isFinite(mf) && mf > petScoreMagicFind) petScoreMagicFind = mf;
+  }
+
+  const rawTuning = d.stats?.accessories?.tuningSlots?.[0];
+  const rawLegacyTuning = d.unparsed?.accessoryBagSettings?.tuning?.slot_0;
+  let tuningSlot: PlayerTuningSlot | undefined;
+  if (rawTuning && typeof rawTuning === 'object') {
+    tuningSlot = {
+      health: Number(rawTuning.health || 0),
+      defense: Number(rawTuning.defense || 0),
+      speed: Number(rawTuning.speed || 0),
+      strength: Number(rawTuning.strength || 0),
+      criticalDamage: Number(rawTuning.criticalDamage || 0),
+      criticalChance: Number(rawTuning.criticalChance || 0),
+      intelligence: Number(rawTuning.intelligence || 0),
+      attackSpeed: Number(rawTuning.attackSpeed || 0),
+    };
+  } else if (rawLegacyTuning && typeof rawLegacyTuning === 'object') {
+    tuningSlot = {
+      health: Number(rawLegacyTuning.health || 0),
+      defense: Number(rawLegacyTuning.defense || 0),
+      speed: Number(rawLegacyTuning.walk_speed || 0),
+      strength: Number(rawLegacyTuning.strength || 0),
+      criticalDamage: Number(rawLegacyTuning.critical_damage || 0),
+      criticalChance: Number(rawLegacyTuning.critical_chance || 0),
+      intelligence: Number(rawLegacyTuning.intelligence || 0),
+      attackSpeed: Number(rawLegacyTuning.attack_speed || 0),
+    };
+  }
+
+  const hotmNodes = extractNumberRecord(d.stats?.mining?.nodes);
+  const gardenPlotsUnlocked = Array.isArray(d.garden?.plots) ? d.garden.plots.length : undefined;
+
   return {
     username: account.name,
     uuid: account.uuid,
@@ -389,6 +450,12 @@ export async function fetchPlayerProfile(
     },
     collections,
     collectionTiers,
+    bestiaryMilestone,
+    petScore,
+    petScoreMagicFind,
+    tuningSlot,
+    hotmNodes,
+    gardenPlotsUnlocked,
     syncedAt: new Date().toISOString(),
   };
 }

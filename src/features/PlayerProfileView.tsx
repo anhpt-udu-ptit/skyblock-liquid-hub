@@ -27,6 +27,8 @@ import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
 import { CustomSelect } from '../components/liquid-glass/CustomSelect';
+import { ProfileStatsBoard } from '../components/ProfileStatsBoard';
+import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
 import { SKILL_GUIDES } from '../data/skillsAndStats';
 
 interface PlayerProfileViewProps {
@@ -41,6 +43,7 @@ interface PlayerProfileViewProps {
   nextProfileSyncAt?: number | null;
   lastProfileDelta?: ProfileDelta | null;
   onManualRefresh?: () => Promise<void>;
+  onOpenWiki?: (target: WikiDrawerTarget) => void;
 }
 
 export function PlayerProfileView({
@@ -55,6 +58,7 @@ export function PlayerProfileView({
   nextProfileSyncAt = null,
   lastProfileDelta = null,
   onManualRefresh,
+  onOpenWiki,
 }: PlayerProfileViewProps) {
   const [ignInput, setIgnInput] = useState(account?.name || '');
   const [loading, setLoading] = useState(false);
@@ -408,6 +412,14 @@ export function PlayerProfileView({
             </div>
           </LiquidGlassCard>
 
+          {/* Complete /stats Board */}
+          <ProfileStatsBoard
+            profile={profile}
+            onOpenWiki={onOpenWiki}
+            onManualRefresh={onManualRefresh}
+            profileSyncing={profileSyncing}
+          />
+
           {/* 12 Skills Grid */}
           <LiquidGlassCard className="p-6">
             <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -585,6 +597,13 @@ export function PlayerProfileView({
             </LiquidGlassCard>
           </div>
         </>
+      )}
+
+      {!profile && (
+        <ProfileStatsBoard
+          profile={null}
+          onOpenWiki={onOpenWiki}
+        />
       )}
     </div>
   );
