@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   checkBazaarItemEligibility,
+  checkCraftCollectionEligibility,
   DEFAULT_PLAYER_LEVELS,
+  levelsFromProfile,
 } from '../src/lib/itemRequirements.ts';
 import { computeBazaarFlips } from '../src/lib/bazaarFlip.ts';
 import { buildAiFlipPlan } from '../src/lib/bazaarAiPredictor.ts';
@@ -135,4 +137,106 @@ test('computeBazaarFlips và buildAiFlipPlan lọc đúng đồ thiếu cấp đ
   });
   assert.equal(aiHigh.filteredByLevelCount, 0);
   assert.equal(aiHigh.rankings.some((r) => r.id === 'ESSENCE_GOLD'), true);
+});
+
+test('checkCraftCollectionEligibility xử lý đúng NO_REQ, UNKNOWN, UNLOCKED và LOCKED', () => {
+  const gemReq = {
+    collectionId: 'GEMSTONE_COLLECTION',
+    collectionName: 'Gemstone',
+    requiredTier: 5,
+    requiredAmount: 5000,
+  };
+
+  assert.equal(checkCraftCollectionEligibility(null, DEFAULT_PLAYER_LEVELS).status, 'NO_REQ');
+
+  const unknown = checkCraftCollectionEligibility(gemReq, DEFAULT_PLAYER_LEVELS);
+  assert.equal(unknown.status, 'UNKNOWN');
+  assert.equal(unknown.eligible, true);
+  assert.ok(unknown.reason?.includes('Gemstone V'));
+
+  const byTier = checkCraftCollectionEligibility(gemReq, {
+    ...DEFAULT_PLAYER_LEVELS,
+    collectionTiers: { GEMSTONE_COLLECTION: 5 },
+    hasCollectionData: true,
+  });
+  assert.equal(byTier.status, 'UNLOCKED');
+  assert.equal(byTier.eligible, true);
+  assert.equal(byTier.currentTier, 5);
+
+  const byAmount = checkCraftCollectionEligibility(gemReq, {
+    ...DEFAULT_PLAYER_LEVELS,
+    collections: { GEMSTONE_COLLECTION: 5200 },
+    hasCollectionData: true,
+  });
+  assert.equal(byAmount.status, 'UNLOCKED');
+  assert.equal(byAmount.eligible, true);
+
+  const locked = checkCraftCollectionEligibility(gemReq, {
+    ...DEFAULT_PLAYER_LEVELS,
+    collectionTiers: { GEMSTONE_COLLECTION: 2 },
+    collections: { GEMSTONE_COLLECTION: 1200 },
+    hasCollectionData: true,
+  });
+  assert.equal(locked.status, 'LOCKED');
+  assert.equal(locked.eligible, false);
+  assert.equal(locked.missingAmount, 3800);
+  assert.ok(locked.reason?.includes('Thiếu Gemstone V'));
+  assert.ok(locked.reason?.includes('3,800'));
+
+  const missingKey = checkCraftCollectionEligibility(gemReq, {
+    ...DEFAULT_PLAYER_LEVELS,
+    collectionTiers: {},
+    hasCollectionData: true,
+  });
+  assert.equal(missingKey.status, 'LOCKED');
+  assert.equal(missingKey.currentTier, 0);
+});
+
+test('levelsFromProfile giữ collectionTiers và tương thích ngược hồ sơ cache cũ', () => {
+  const baseProfile = {
+    username: 'Tester',
+    uuid: 'u1',
+    avatarUrl: '',
+    profileId: 'p1',
+    profileName: 'Apple',
+    gameMode: null,
+    skyblockLevel: 50,
+    skyblockXp: 5000,
+    purse: 0,
+    bankBalance: 0,
+    networthNormal: 0,
+    networthLiquid: 0,
+    cookieBuffActive: false,
+    magicalPower: 0,
+    selectedPower: null,
+    skillAverage: 10,
+    skills: [],
+    catacombsLevel: 10,
+    selectedDungeonClass: null,
+    secretsFound: 0,
+    slayers: [],
+    hotmLevel: 1,
+    mithrilPowder: 0,
+    gemstonePowder: 0,
+    glacitePowder: 0,
+    gardenLevel: 0,
+    chocolate: 0,
+    fairySoulsCollected: 0,
+    fairySoulsTotal: 242,
+    uniqueMinionsCount: 0,
+    apiFlags: { skills: true, collections: false, inventories: false, museum: false },
+    syncedAt: '2026-12-21T00:00:00.000Z',
+  };
+
+  const legacyLevels = levelsFromProfile(baseProfile);
+  assert.equal(legacyLevels.hasCollectionData, false);
+
+  const modernLevels = levelsFromProfile({
+    ...baseProfile,
+    collectionTiers: { COBBLESTONE: 10, MITHRIL_ORE: 5 },
+    collections: { COBBLESTONE: 120000 },
+  });
+  assert.equal(modernLevels.hasCollectionData, true);
+  assert.equal(modernLevels.collectionTiers?.COBBLESTONE, 10);
+  assert.equal(modernLevels.collections?.COBBLESTONE, 120000);
 });

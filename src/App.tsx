@@ -771,6 +771,9 @@ export function App() {
                 onRefreshBazaar={() => loadMarketAndElection(true)}
                 assetMap={assetMap}
                 syncedProfile={syncedProfile}
+                onRefreshProfile={() => refreshSyncedProfile(true)}
+                profileSyncing={profileSyncing}
+                onNavigateTab={navigateTo}
                 onOpenWiki={setWikiTarget}
               />
             )}

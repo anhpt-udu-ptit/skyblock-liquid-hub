@@ -4,7 +4,13 @@ import {
   isActiveBazaarProduct,
   type BazaarFlipCandidate,
 } from './bazaarFlip.ts';
-import { checkBazaarItemEligibility, type PlayerLevels } from './itemRequirements.ts';
+import {
+  checkBazaarItemEligibility,
+  checkCraftCollectionEligibility,
+  type CraftCollectionCheck,
+  type CraftCollectionRequirement,
+  type PlayerLevels,
+} from './itemRequirements.ts';
 
 export type FlipRiskProfile = 'safe' | 'balanced' | 'aggressive';
 export type AiSignal = 'STRONG_BUY' | 'BUY' | 'WATCH' | 'AVOID';
@@ -33,6 +39,8 @@ export interface CraftFlipRecipeInfo {
   inputUnitPrice: number;
   instantCraftProfit: number;
   label: string;
+  collectionReq: CraftCollectionRequirement | null;
+  collectionCheck: CraftCollectionCheck;
 }
 
 export interface AiFlipOptions {
@@ -96,6 +104,7 @@ export interface AiFlipPlan {
   activeMayor: string | null;
   activeMinister: string | null;
   filteredByLevelCount: number;
+  filteredByCollectionCount: number;
   diversificationScore: number;
   marketRegime: {
     code: 'BULLISH' | 'BALANCED' | 'VOLATILE';
@@ -266,6 +275,7 @@ interface CraftRule {
   outputId: string;
   qty: number;
   label: string;
+  collection?: CraftCollectionRequirement;
 }
 
 const GEMSTONE_TYPES = [
@@ -283,84 +293,98 @@ const GEMSTONE_TYPES = [
   'PERIDOT',
 ];
 
-const CRAFT_FLIP_RULES: CraftRule[] = [
+const GEMSTONE_FLAWED_COLLECTION: CraftCollectionRequirement = {
+  collectionId: 'GEMSTONE_COLLECTION',
+  collectionName: 'Gemstone',
+  requiredTier: 2,
+  requiredAmount: 250,
+};
+
+const GEMSTONE_FINE_COLLECTION: CraftCollectionRequirement = {
+  collectionId: 'GEMSTONE_COLLECTION',
+  collectionName: 'Gemstone',
+  requiredTier: 5,
+  requiredAmount: 5000,
+};
+
+export const CRAFT_FLIP_RULES: CraftRule[] = [
   // Raw -> Enchanted
-  { inputId: 'COBBLESTONE', outputId: 'ENCHANTED_COBBLESTONE', qty: 160, label: 'Nén 160x' },
-  { inputId: 'COAL', outputId: 'ENCHANTED_COAL', qty: 160, label: 'Nén 160x' },
-  { inputId: 'IRON_INGOT', outputId: 'ENCHANTED_IRON', qty: 160, label: 'Nén 160x' },
-  { inputId: 'GOLD_INGOT', outputId: 'ENCHANTED_GOLD', qty: 160, label: 'Nén 160x' },
-  { inputId: 'DIAMOND', outputId: 'ENCHANTED_DIAMOND', qty: 160, label: 'Nén 160x' },
-  { inputId: 'REDSTONE', outputId: 'ENCHANTED_REDSTONE', qty: 160, label: 'Nén 160x' },
-  { inputId: 'INK_SACK:4', outputId: 'ENCHANTED_LAPIS_LAZULI', qty: 160, label: 'Nén 160x' },
-  { inputId: 'SLIME_BALL', outputId: 'ENCHANTED_SLIME_BALL', qty: 160, label: 'Nén 160x' },
-  { inputId: 'STRING', outputId: 'ENCHANTED_STRING', qty: 192, label: 'Nén 192x' },
-  { inputId: 'ROTTEN_FLESH', outputId: 'ENCHANTED_ROTTEN_FLESH', qty: 160, label: 'Nén 160x' },
-  { inputId: 'SUGAR_CANE', outputId: 'ENCHANTED_SUGAR', qty: 160, label: 'Nén 160x' },
-  { inputId: 'MITHRIL_ORE', outputId: 'ENCHANTED_MITHRIL', qty: 160, label: 'Nén 160x' },
-  { inputId: 'CLAY_BALL', outputId: 'ENCHANTED_CLAY_BALL', qty: 160, label: 'Nén 160x' },
-  { inputId: 'POTATO_ITEM', outputId: 'ENCHANTED_POTATO', qty: 160, label: 'Nén 160x' },
-  { inputId: 'CARROT_ITEM', outputId: 'ENCHANTED_CARROT', qty: 160, label: 'Nén 160x' },
-  { inputId: 'NETHER_STALK', outputId: 'ENCHANTED_NETHER_STALK', qty: 160, label: 'Nén 160x' },
-  { inputId: 'CACTUS', outputId: 'ENCHANTED_CACTUS_GREEN', qty: 160, label: 'Nén 160x' },
-  { inputId: 'PUMPKIN', outputId: 'ENCHANTED_PUMPKIN', qty: 160, label: 'Nén 160x' },
-  { inputId: 'MELON', outputId: 'ENCHANTED_MELON', qty: 160, label: 'Nén 160x' },
-  { inputId: 'MUTTON', outputId: 'ENCHANTED_MUTTON', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RABBIT', outputId: 'ENCHANTED_RABBIT', qty: 160, label: 'Nén 160x' },
-  { inputId: 'PORK', outputId: 'ENCHANTED_PORK', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RAW_BEEF', outputId: 'ENCHANTED_RAW_BEEF', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RAW_CHICKEN', outputId: 'ENCHANTED_RAW_CHICKEN', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RAW_FISH', outputId: 'ENCHANTED_RAW_FISH', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RAW_FISH:1', outputId: 'ENCHANTED_RAW_SALMON', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RAW_FISH:2', outputId: 'ENCHANTED_CLOWNFISH', qty: 160, label: 'Nén 160x' },
-  { inputId: 'RAW_FISH:3', outputId: 'ENCHANTED_PUFFERFISH', qty: 160, label: 'Nén 160x' },
-  { inputId: 'OBSIDIAN', outputId: 'ENCHANTED_OBSIDIAN', qty: 160, label: 'Nén 160x' },
-  { inputId: 'GLOWSTONE_DUST', outputId: 'ENCHANTED_GLOWSTONE_DUST', qty: 160, label: 'Nén 160x' },
-  { inputId: 'QUARTZ', outputId: 'ENCHANTED_QUARTZ', qty: 160, label: 'Nén 160x' },
-  { inputId: 'BLAZE_ROD', outputId: 'ENCHANTED_BLAZE_POWDER', qty: 160, label: 'Nén 160x' },
-  { inputId: 'BONE', outputId: 'ENCHANTED_BONE', qty: 160, label: 'Nén 160x' },
-  { inputId: 'SULPHUR', outputId: 'ENCHANTED_GUNPOWDER', qty: 160, label: 'Nén 160x' },
-  { inputId: 'FLINT', outputId: 'ENCHANTED_FLINT', qty: 160, label: 'Nén 160x' },
-  { inputId: 'SAND', outputId: 'ENCHANTED_SAND', qty: 160, label: 'Nén 160x' },
-  { inputId: 'ICE', outputId: 'ENCHANTED_ICE', qty: 160, label: 'Nén 160x' },
-  { inputId: 'LOG', outputId: 'ENCHANTED_OAK_LOG', qty: 160, label: 'Nén 160x' },
-  { inputId: 'LOG:1', outputId: 'ENCHANTED_SPRUCE_LOG', qty: 160, label: 'Nén 160x' },
-  { inputId: 'LOG:2', outputId: 'ENCHANTED_BIRCH_LOG', qty: 160, label: 'Nén 160x' },
-  { inputId: 'LOG:3', outputId: 'ENCHANTED_JUNGLE_LOG', qty: 160, label: 'Nén 160x' },
-  { inputId: 'LOG_2', outputId: 'ENCHANTED_ACACIA_LOG', qty: 160, label: 'Nén 160x' },
-  { inputId: 'LOG_2:1', outputId: 'ENCHANTED_DARK_OAK_LOG', qty: 160, label: 'Nén 160x' },
-  { inputId: 'ENDER_PEARL', outputId: 'ENCHANTED_ENDER_PEARL', qty: 20, label: 'Nén 20x' },
-  { inputId: 'SPONGE', outputId: 'ENCHANTED_SPONGE', qty: 40, label: 'Nén 40x' },
+  { inputId: 'COBBLESTONE', outputId: 'ENCHANTED_COBBLESTONE', qty: 160, label: 'Nén 160x', collection: { collectionId: 'COBBLESTONE', collectionName: 'Cobblestone', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'COAL', outputId: 'ENCHANTED_COAL', qty: 160, label: 'Nén 160x', collection: { collectionId: 'COAL', collectionName: 'Coal', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'IRON_INGOT', outputId: 'ENCHANTED_IRON', qty: 160, label: 'Nén 160x', collection: { collectionId: 'IRON_INGOT', collectionName: 'Iron Ingot', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'GOLD_INGOT', outputId: 'ENCHANTED_GOLD', qty: 160, label: 'Nén 160x', collection: { collectionId: 'GOLD_INGOT', collectionName: 'Gold Ingot', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'DIAMOND', outputId: 'ENCHANTED_DIAMOND', qty: 160, label: 'Nén 160x', collection: { collectionId: 'DIAMOND', collectionName: 'Diamond', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'REDSTONE', outputId: 'ENCHANTED_REDSTONE', qty: 160, label: 'Nén 160x', collection: { collectionId: 'REDSTONE', collectionName: 'Redstone', requiredTier: 2, requiredAmount: 250 } },
+  { inputId: 'INK_SACK:4', outputId: 'ENCHANTED_LAPIS_LAZULI', qty: 160, label: 'Nén 160x', collection: { collectionId: 'INK_SACK:4', collectionName: 'Lapis Lazuli', requiredTier: 2, requiredAmount: 500 } },
+  { inputId: 'SLIME_BALL', outputId: 'ENCHANTED_SLIME_BALL', qty: 160, label: 'Nén 160x', collection: { collectionId: 'SLIME_BALL', collectionName: 'Slimeball', requiredTier: 5, requiredAmount: 2500 } },
+  { inputId: 'STRING', outputId: 'ENCHANTED_STRING', qty: 192, label: 'Nén 192x', collection: { collectionId: 'STRING', collectionName: 'String', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'ROTTEN_FLESH', outputId: 'ENCHANTED_ROTTEN_FLESH', qty: 160, label: 'Nén 160x', collection: { collectionId: 'ROTTEN_FLESH', collectionName: 'Rotten Flesh', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'SUGAR_CANE', outputId: 'ENCHANTED_SUGAR', qty: 160, label: 'Nén 160x', collection: { collectionId: 'SUGAR_CANE', collectionName: 'Sugar Cane', requiredTier: 3, requiredAmount: 500 } },
+  { inputId: 'MITHRIL_ORE', outputId: 'ENCHANTED_MITHRIL', qty: 160, label: 'Nén 160x', collection: { collectionId: 'MITHRIL_ORE', collectionName: 'Mithril', requiredTier: 2, requiredAmount: 250 } },
+  { inputId: 'CLAY_BALL', outputId: 'ENCHANTED_CLAY_BALL', qty: 160, label: 'Nén 160x', collection: { collectionId: 'CLAY_BALL', collectionName: 'Clay Ball', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'POTATO_ITEM', outputId: 'ENCHANTED_POTATO', qty: 160, label: 'Nén 160x', collection: { collectionId: 'POTATO_ITEM', collectionName: 'Potato', requiredTier: 4, requiredAmount: 1750 } },
+  { inputId: 'CARROT_ITEM', outputId: 'ENCHANTED_CARROT', qty: 160, label: 'Nén 160x', collection: { collectionId: 'CARROT_ITEM', collectionName: 'Carrot', requiredTier: 4, requiredAmount: 1750 } },
+  { inputId: 'NETHER_STALK', outputId: 'ENCHANTED_NETHER_STALK', qty: 160, label: 'Nén 160x', collection: { collectionId: 'NETHER_STALK', collectionName: 'Nether Wart', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'CACTUS', outputId: 'ENCHANTED_CACTUS_GREEN', qty: 160, label: 'Nén 160x', collection: { collectionId: 'CACTUS', collectionName: 'Cactus', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'PUMPKIN', outputId: 'ENCHANTED_PUMPKIN', qty: 160, label: 'Nén 160x', collection: { collectionId: 'PUMPKIN', collectionName: 'Pumpkin', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'MELON', outputId: 'ENCHANTED_MELON', qty: 160, label: 'Nén 160x', collection: { collectionId: 'MELON', collectionName: 'Melon Slice', requiredTier: 4, requiredAmount: 5000 } },
+  { inputId: 'MUTTON', outputId: 'ENCHANTED_MUTTON', qty: 160, label: 'Nén 160x', collection: { collectionId: 'MUTTON', collectionName: 'Raw Mutton', requiredTier: 5, requiredAmount: 2500 } },
+  { inputId: 'RABBIT', outputId: 'ENCHANTED_RABBIT', qty: 160, label: 'Nén 160x', collection: { collectionId: 'RABBIT', collectionName: 'Raw Rabbit', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'PORK', outputId: 'ENCHANTED_PORK', qty: 160, label: 'Nén 160x', collection: { collectionId: 'PORK', collectionName: 'Raw Porkchop', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'RAW_BEEF', outputId: 'ENCHANTED_RAW_BEEF', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LEATHER', collectionName: 'Leather', requiredTier: 5, requiredAmount: 1000 } },
+  { inputId: 'RAW_CHICKEN', outputId: 'ENCHANTED_RAW_CHICKEN', qty: 160, label: 'Nén 160x', collection: { collectionId: 'RAW_CHICKEN', collectionName: 'Raw Chicken', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'RAW_FISH', outputId: 'ENCHANTED_RAW_FISH', qty: 160, label: 'Nén 160x', collection: { collectionId: 'RAW_FISH', collectionName: 'Raw Cod', requiredTier: 4, requiredAmount: 250 } },
+  { inputId: 'RAW_FISH:1', outputId: 'ENCHANTED_RAW_SALMON', qty: 160, label: 'Nén 160x', collection: { collectionId: 'RAW_FISH:1', collectionName: 'Raw Salmon', requiredTier: 4, requiredAmount: 250 } },
+  { inputId: 'RAW_FISH:2', outputId: 'ENCHANTED_CLOWNFISH', qty: 160, label: 'Nén 160x', collection: { collectionId: 'RAW_FISH:2', collectionName: 'Tropical Fish', requiredTier: 4, requiredAmount: 100 } },
+  { inputId: 'RAW_FISH:3', outputId: 'ENCHANTED_PUFFERFISH', qty: 160, label: 'Nén 160x', collection: { collectionId: 'RAW_FISH:3', collectionName: 'Pufferfish', requiredTier: 3, requiredAmount: 100 } },
+  { inputId: 'OBSIDIAN', outputId: 'ENCHANTED_OBSIDIAN', qty: 160, label: 'Nén 160x', collection: { collectionId: 'OBSIDIAN', collectionName: 'Obsidian', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'GLOWSTONE_DUST', outputId: 'ENCHANTED_GLOWSTONE_DUST', qty: 160, label: 'Nén 160x', collection: { collectionId: 'GLOWSTONE_DUST', collectionName: 'Glowstone Dust', requiredTier: 3, requiredAmount: 1000 } },
+  { inputId: 'QUARTZ', outputId: 'ENCHANTED_QUARTZ', qty: 160, label: 'Nén 160x', collection: { collectionId: 'QUARTZ', collectionName: 'Nether Quartz', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'BLAZE_ROD', outputId: 'ENCHANTED_BLAZE_POWDER', qty: 160, label: 'Nén 160x', collection: { collectionId: 'BLAZE_ROD', collectionName: 'Blaze Rod', requiredTier: 3, requiredAmount: 1000 } },
+  { inputId: 'BONE', outputId: 'ENCHANTED_BONE', qty: 160, label: 'Nén 160x', collection: { collectionId: 'BONE', collectionName: 'Bone', requiredTier: 5, requiredAmount: 1000 } },
+  { inputId: 'SULPHUR', outputId: 'ENCHANTED_GUNPOWDER', qty: 160, label: 'Nén 160x', collection: { collectionId: 'SULPHUR', collectionName: 'Gunpowder', requiredTier: 4, requiredAmount: 1000 } },
+  { inputId: 'FLINT', outputId: 'ENCHANTED_FLINT', qty: 160, label: 'Nén 160x', collection: { collectionId: 'GRAVEL', collectionName: 'Gravel', requiredTier: 5, requiredAmount: 2500 } },
+  { inputId: 'SAND', outputId: 'ENCHANTED_SAND', qty: 160, label: 'Nén 160x', collection: { collectionId: 'SAND', collectionName: 'Sand', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'ICE', outputId: 'ENCHANTED_ICE', qty: 160, label: 'Nén 160x', collection: { collectionId: 'ICE', collectionName: 'Ice', requiredTier: 4, requiredAmount: 500 } },
+  { inputId: 'LOG', outputId: 'ENCHANTED_OAK_LOG', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LOG', collectionName: 'Oak Log', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'LOG:1', outputId: 'ENCHANTED_SPRUCE_LOG', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LOG:1', collectionName: 'Spruce Log', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'LOG:2', outputId: 'ENCHANTED_BIRCH_LOG', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LOG:2', collectionName: 'Birch Log', requiredTier: 5, requiredAmount: 1000 } },
+  { inputId: 'LOG:3', outputId: 'ENCHANTED_JUNGLE_LOG', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LOG:3', collectionName: 'Jungle Log', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'LOG_2', outputId: 'ENCHANTED_ACACIA_LOG', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LOG_2', collectionName: 'Acacia Log', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'LOG_2:1', outputId: 'ENCHANTED_DARK_OAK_LOG', qty: 160, label: 'Nén 160x', collection: { collectionId: 'LOG_2:1', collectionName: 'Dark Oak Log', requiredTier: 3, requiredAmount: 250 } },
+  { inputId: 'ENDER_PEARL', outputId: 'ENCHANTED_ENDER_PEARL', qty: 20, label: 'Nén 20x', collection: { collectionId: 'ENDER_PEARL', collectionName: 'Ender Pearl', requiredTier: 2, requiredAmount: 250 } },
+  { inputId: 'SPONGE', outputId: 'ENCHANTED_SPONGE', qty: 40, label: 'Nén 40x', collection: { collectionId: 'SPONGE', collectionName: 'Sponge', requiredTier: 3, requiredAmount: 100 } },
   { inputId: 'SNOW_BALL', outputId: 'ENCHANTED_SNOW_BLOCK', qty: 640, label: 'Nén 640x' },
-  { inputId: 'WHEAT', outputId: 'ENCHANTED_HAY_BALE', qty: 1296, label: 'Nén 1296x' },
+  { inputId: 'WHEAT', outputId: 'ENCHANTED_HAY_BALE', qty: 1296, label: 'Nén 1296x', collection: { collectionId: 'WHEAT', collectionName: 'Wheat', requiredTier: 11, requiredAmount: 100000 } },
   // Enchanted -> Enchanted Block / Tier 2
-  { inputId: 'ENCHANTED_DIAMOND', outputId: 'ENCHANTED_DIAMOND_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_GOLD', outputId: 'ENCHANTED_GOLD_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_IRON', outputId: 'ENCHANTED_IRON_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_COAL', outputId: 'ENCHANTED_COAL_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_REDSTONE', outputId: 'ENCHANTED_REDSTONE_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_LAPIS_LAZULI', outputId: 'ENCHANTED_LAPIS_LAZULI_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_EMERALD', outputId: 'ENCHANTED_EMERALD_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_QUARTZ', outputId: 'ENCHANTED_QUARTZ_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_SLIME_BALL', outputId: 'ENCHANTED_SLIME_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_SUGAR', outputId: 'ENCHANTED_SUGAR_CANE', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_POTATO', outputId: 'ENCHANTED_BAKED_POTATO', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_MELON', outputId: 'ENCHANTED_MELON_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_PUMPKIN', outputId: 'POLISHED_PUMPKIN', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_NETHER_STALK', outputId: 'MUTANT_NETHER_STALK', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_CACTUS_GREEN', outputId: 'ENCHANTED_CACTUS', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_BONE', outputId: 'ENCHANTED_BONE_BLOCK', qty: 160, label: 'Craft Block 160x' },
-  { inputId: 'ENCHANTED_ICE', outputId: 'ENCHANTED_PACKED_ICE', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_BLAZE_POWDER', outputId: 'ENCHANTED_BLAZE_ROD', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_GLOWSTONE_DUST', outputId: 'ENCHANTED_GLOWSTONE', qty: 192, label: 'Craft Block 192x' },
-  { inputId: 'ENCHANTED_PORK', outputId: 'ENCHANTED_GRILLED_PORK', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_MUTTON', outputId: 'ENCHANTED_COOKED_MUTTON', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_RAW_FISH', outputId: 'ENCHANTED_COOKED_FISH', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_RAW_SALMON', outputId: 'ENCHANTED_COOKED_SALMON', qty: 160, label: 'Craft Tier 2 160x' },
-  { inputId: 'ENCHANTED_SPONGE', outputId: 'ENCHANTED_WET_SPONGE', qty: 40, label: 'Craft Tier 2 40x' },
+  { inputId: 'ENCHANTED_DIAMOND', outputId: 'ENCHANTED_DIAMOND_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'DIAMOND', collectionName: 'Diamond', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_GOLD', outputId: 'ENCHANTED_GOLD_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'GOLD_INGOT', collectionName: 'Gold Ingot', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_IRON', outputId: 'ENCHANTED_IRON_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'IRON_INGOT', collectionName: 'Iron Ingot', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_COAL', outputId: 'ENCHANTED_COAL_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'COAL', collectionName: 'Coal', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_REDSTONE', outputId: 'ENCHANTED_REDSTONE_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'REDSTONE', collectionName: 'Redstone', requiredTier: 5, requiredAmount: 2500 } },
+  { inputId: 'ENCHANTED_LAPIS_LAZULI', outputId: 'ENCHANTED_LAPIS_LAZULI_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'INK_SACK:4', collectionName: 'Lapis Lazuli', requiredTier: 7, requiredAmount: 50000 } },
+  { inputId: 'ENCHANTED_EMERALD', outputId: 'ENCHANTED_EMERALD_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'EMERALD', collectionName: 'Emerald', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_QUARTZ', outputId: 'ENCHANTED_QUARTZ_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'QUARTZ', collectionName: 'Nether Quartz', requiredTier: 6, requiredAmount: 5000 } },
+  { inputId: 'ENCHANTED_SLIME_BALL', outputId: 'ENCHANTED_SLIME_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'SLIME_BALL', collectionName: 'Slimeball', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'ENCHANTED_SUGAR', outputId: 'ENCHANTED_SUGAR_CANE', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'SUGAR_CANE', collectionName: 'Sugar Cane', requiredTier: 8, requiredAmount: 20000 } },
+  { inputId: 'ENCHANTED_POTATO', outputId: 'ENCHANTED_BAKED_POTATO', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'POTATO_ITEM', collectionName: 'Potato', requiredTier: 7, requiredAmount: 25000 } },
+  { inputId: 'ENCHANTED_MELON', outputId: 'ENCHANTED_MELON_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'MELON', collectionName: 'Melon Slice', requiredTier: 6, requiredAmount: 25000 } },
+  { inputId: 'ENCHANTED_PUMPKIN', outputId: 'POLISHED_PUMPKIN', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'PUMPKIN', collectionName: 'Pumpkin', requiredTier: 10, requiredAmount: 100000 } },
+  { inputId: 'ENCHANTED_NETHER_STALK', outputId: 'MUTANT_NETHER_STALK', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'NETHER_STALK', collectionName: 'Nether Wart', requiredTier: 11, requiredAmount: 100000 } },
+  { inputId: 'ENCHANTED_CACTUS_GREEN', outputId: 'ENCHANTED_CACTUS', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'CACTUS', collectionName: 'Cactus', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'ENCHANTED_BONE', outputId: 'ENCHANTED_BONE_BLOCK', qty: 160, label: 'Craft Block 160x', collection: { collectionId: 'BONE', collectionName: 'Bone', requiredTier: 10, requiredAmount: 150000 } },
+  { inputId: 'ENCHANTED_ICE', outputId: 'ENCHANTED_PACKED_ICE', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'ICE', collectionName: 'Ice', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_BLAZE_POWDER', outputId: 'ENCHANTED_BLAZE_ROD', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'BLAZE_ROD', collectionName: 'Blaze Rod', requiredTier: 6, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_GLOWSTONE_DUST', outputId: 'ENCHANTED_GLOWSTONE', qty: 192, label: 'Craft Block 192x', collection: { collectionId: 'GLOWSTONE_DUST', collectionName: 'Glowstone Dust', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ENCHANTED_PORK', outputId: 'ENCHANTED_GRILLED_PORK', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'PORK', collectionName: 'Raw Porkchop', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'ENCHANTED_MUTTON', outputId: 'ENCHANTED_COOKED_MUTTON', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'MUTTON', collectionName: 'Raw Mutton', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'ENCHANTED_RAW_FISH', outputId: 'ENCHANTED_COOKED_FISH', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'RAW_FISH', collectionName: 'Raw Cod', requiredTier: 8, requiredAmount: 5000 } },
+  { inputId: 'ENCHANTED_RAW_SALMON', outputId: 'ENCHANTED_COOKED_SALMON', qty: 160, label: 'Craft Tier 2 160x', collection: { collectionId: 'RAW_FISH:1', collectionName: 'Raw Salmon', requiredTier: 8, requiredAmount: 5000 } },
+  { inputId: 'ENCHANTED_SPONGE', outputId: 'ENCHANTED_WET_SPONGE', qty: 40, label: 'Craft Tier 2 40x', collection: { collectionId: 'SPONGE', collectionName: 'Sponge', requiredTier: 7, requiredAmount: 2500 } },
   // Gemstones (80x)
   ...GEMSTONE_TYPES.flatMap((g) => [
-    { inputId: `ROUGH_${g}_GEM`, outputId: `FLAWED_${g}_GEM`, qty: 80, label: 'Nén Gem 80x' },
-    { inputId: `FLAWED_${g}_GEM`, outputId: `FINE_${g}_GEM`, qty: 80, label: 'Nén Gem 80x' },
+    { inputId: `ROUGH_${g}_GEM`, outputId: `FLAWED_${g}_GEM`, qty: 80, label: 'Nén Gem 80x', collection: GEMSTONE_FLAWED_COLLECTION },
+    { inputId: `FLAWED_${g}_GEM`, outputId: `FINE_${g}_GEM`, qty: 80, label: 'Nén Gem 80x', collection: GEMSTONE_FINE_COLLECTION },
   ]),
 ];
 
@@ -749,6 +773,9 @@ export function predictCraftArbitrageFlips(
     if (!input || !output) continue;
     if (!isActiveBazaarProduct(input, liveItems) || !isActiveBazaarProduct(output, liveItems)) continue;
 
+    const collectionCheck = checkCraftCollectionEligibility(rule.collection, options.playerLevels);
+    if (options.onlyEligible && !collectionCheck.eligible) continue;
+
     if (options.onlyEligible && options.playerLevels) {
       const inCheck = checkBazaarItemEligibility(input.id, liveItems?.get(input.id), options.playerLevels);
       const outCheck = checkBazaarItemEligibility(output.id, liveItems?.get(output.id), options.playerLevels);
@@ -844,11 +871,12 @@ export function predictCraftArbitrageFlips(
       (npcFloorProtected ? 5 : 0);
 
     if (isManipulated) aiScore -= 28;
+    if (collectionCheck.status === 'LOCKED') aiScore -= 15;
     aiScore = clamp(Math.round(aiScore), 0, 100);
 
     let signal: AiSignal = 'AVOID';
-    if (!isManipulated && aiScore >= 70 && stabilityScore >= 55) signal = 'STRONG_BUY';
-    else if (!isManipulated && aiScore >= 54) signal = 'BUY';
+    if (!isManipulated && collectionCheck.status !== 'LOCKED' && aiScore >= 70 && stabilityScore >= 55) signal = 'STRONG_BUY';
+    else if (!isManipulated && collectionCheck.status !== 'LOCKED' && aiScore >= 54) signal = 'BUY';
     else if (aiScore >= 38) signal = 'WATCH';
 
     const reasons: string[] = [
@@ -860,6 +888,9 @@ export function predictCraftArbitrageFlips(
     if (catalyst) reasons.push(catalyst.label);
 
     const warnings: string[] = [];
+    if (collectionCheck.status === 'LOCKED' && collectionCheck.reason) {
+      warnings.push(collectionCheck.reason);
+    }
     if (isManipulated) warnings.push('Số lệnh nguyên liệu hoặc thành phẩm đang mỏng — kiểm tra giá trước khi gom.');
     if (estBuyFillMin > 30) warnings.push(`Gom đủ ${rule.qty}× nguyên liệu có thể mất ~${estBuyFillMin} phút.`);
 
@@ -906,6 +937,8 @@ export function predictCraftArbitrageFlips(
         inputUnitPrice,
         instantCraftProfit,
         label: rule.label,
+        collectionReq: rule.collection ?? null,
+        collectionCheck,
       },
     });
   }
@@ -921,12 +954,24 @@ export function buildAiFlipPlan(
   const maxSlots = clamp(Math.round(options.maxSlots ?? 3), 1, 5);
   const strategy: FlipStrategy = options.strategy ?? 'all';
   let filteredByLevelCount = 0;
+  let filteredByCollectionCount = 0;
 
   if (options.onlyEligible && options.playerLevels) {
     for (const p of Object.values(bazaar)) {
       if (!isActiveBazaarProduct(p, liveItems)) continue;
       const check = checkBazaarItemEligibility(p.id, liveItems?.get(p.id), options.playerLevels);
       if (!check.eligible) filteredByLevelCount++;
+    }
+  }
+
+  if ((strategy === 'all' || strategy === 'craft') && options.onlyEligible && options.playerLevels) {
+    for (const rule of CRAFT_FLIP_RULES) {
+      const input = bazaar[rule.inputId];
+      const output = bazaar[rule.outputId];
+      if (!input || !output) continue;
+      if (!isActiveBazaarProduct(input, liveItems) || !isActiveBazaarProduct(output, liveItems)) continue;
+      const colCheck = checkCraftCollectionEligibility(rule.collection, options.playerLevels);
+      if (!colCheck.eligible) filteredByCollectionCount++;
     }
   }
 
@@ -1083,6 +1128,7 @@ export function buildAiFlipPlan(
     activeMayor,
     activeMinister,
     filteredByLevelCount,
+    filteredByCollectionCount,
     diversificationScore,
     marketRegime,
     trackedSnapshots: options.snapshotHistory?.length ?? 0,

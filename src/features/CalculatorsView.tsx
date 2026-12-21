@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Fish,
   HelpCircle,
+  Lock,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -32,9 +33,11 @@ import {
   type FlipStrategy,
 } from '../lib/bazaarAiPredictor';
 import {
+  formatCollectionTier,
   levelsFromProfile,
   type PlayerLevels,
 } from '../lib/itemRequirements';
+import type { NavTarget } from '../lib/navigation';
 import {
   ARMOR_REFORGES,
   computeFishingStats,
@@ -69,6 +72,9 @@ interface CalculatorsViewProps {
   onRefreshBazaar: () => Promise<void>;
   assetMap: AssetMap;
   syncedProfile: SyncedPlayerProfile | null;
+  onRefreshProfile?: () => Promise<void>;
+  profileSyncing?: boolean;
+  onNavigateTab?: (tab: NavTarget) => void;
   onOpenWiki: (target: WikiDrawerTarget) => void;
   mode?: 'economy' | 'tools' | 'all';
   forcedSubTab?: 'ai-flip' | 'flip';
@@ -168,6 +174,9 @@ export function CalculatorsView({
   onRefreshBazaar,
   assetMap,
   syncedProfile,
+  onRefreshProfile,
+  profileSyncing = false,
+  onNavigateTab,
   onOpenWiki,
   mode = 'all',
   forcedSubTab,
@@ -199,9 +208,7 @@ export function CalculatorsView({
     levelsFromProfile(syncedProfile)
   );
   useEffect(() => {
-    if (syncedProfile) {
-      setPlayerLevels(levelsFromProfile(syncedProfile));
-    }
+    setPlayerLevels(levelsFromProfile(syncedProfile));
   }, [syncedProfile]);
   useEffect(() => {
     if (!bazaar || Object.keys(bazaar).length === 0) return;
@@ -402,67 +409,135 @@ export function CalculatorsView({
     [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch, onlyEligible, playerLevels, aiStrategy, bzSnapshots]
   );
 
-  const renderLevelFilterBar = (filteredCount: number) => (
-    <div className="space-y-2.5 border-t border-slate-200 pt-3 dark:border-white/10">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setOnlyEligible((v) => !v)}
-            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              onlyEligible
-                ? 'border-emerald-500 bg-emerald-600 text-white dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
-                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
-            }`}
-          >
-            {onlyEligible ? '✓ Chỉ hiện đồ đủ cấp độ mua' : 'Chỉ hiện đồ đủ cấp độ mua'}
-          </button>
-          {onlyEligible && filteredCount > 0 && (
-            <LiquidGlassBadge label={`Đã lọc ${filteredCount} món thiếu cấp`} tone="LEGENDARY" />
+  const renderLevelFilterBar = (filteredCount: number, filteredCollectionCount = 0) => {
+    const isAiFlip = subTab === 'ai-flip';
+    const syncedColCount = Object.keys(
+      playerLevels.collectionTiers ?? playerLevels.collections ?? {}
+    ).length;
+
+    return (
+      <div className="space-y-2.5 border-t border-slate-200 pt-3 dark:border-white/10">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setOnlyEligible((v) => !v)}
+              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                onlyEligible
+                  ? 'border-emerald-500 bg-emerald-600 text-white dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
+                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+              }`}
+            >
+              {isAiFlip
+                ? onlyEligible
+                  ? '✓ Lọc đủ cấp & Collection Craft'
+                  : 'Lọc đủ cấp & Collection Craft'
+                : onlyEligible
+                ? '✓ Chỉ hiện đồ đủ cấp độ mua'
+                : 'Chỉ hiện đồ đủ cấp độ mua'}
+            </button>
+            {onlyEligible && filteredCount > 0 && (
+              <LiquidGlassBadge label={`Đã lọc ${filteredCount} món thiếu cấp`} tone="LEGENDARY" />
+            )}
+            {isAiFlip && onlyEligible && filteredCollectionCount > 0 && (
+              <LiquidGlassBadge
+                label={`Đã lọc ${filteredCollectionCount} Craft thiếu Collection`}
+                tone="EPIC"
+              />
+            )}
+          </div>
+          {syncedProfile && (
+            <button
+              type="button"
+              onClick={() => setPlayerLevels(levelsFromProfile(syncedProfile))}
+              className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+            >
+              Lấy cấp từ Profile ({syncedProfile.username})
+            </button>
           )}
         </div>
-        {syncedProfile && (
-          <button
-            type="button"
-            onClick={() => setPlayerLevels(levelsFromProfile(syncedProfile))}
-            className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
-          >
-            Lấy cấp từ Profile ({syncedProfile.username})
-          </button>
+
+        {isAiFlip && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 text-[11px] dark:border-white/10 dark:bg-white/[0.03]">
+            {!syncedProfile ? (
+              <>
+                <span className="text-slate-600 dark:text-zinc-300">
+                  Chưa đồng bộ hồ sơ SkyBlock — các công thức Craft-Flip sẽ tạm hiện kèm nhãn yêu cầu Collection.
+                </span>
+                {onNavigateTab && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('profile')}
+                    className="font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer whitespace-nowrap"
+                  >
+                    Đồng bộ IGN để lọc Collection Craft
+                  </button>
+                )}
+              </>
+            ) : !playerLevels.hasCollectionData ? (
+              <>
+                <span className="text-amber-700 dark:text-amber-300">
+                  Hồ sơ <strong>{syncedProfile.username}</strong> lưu cũ chưa có dữ liệu Collection — hãy tải lại hồ sơ để lọc chính xác công thức Craft.
+                </span>
+                {onRefreshProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void onRefreshProfile();
+                    }}
+                    disabled={profileSyncing}
+                    className="inline-flex items-center gap-1 font-semibold text-amber-800 hover:underline disabled:opacity-60 dark:text-amber-200 cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${profileSyncing ? 'animate-spin' : ''}`} />
+                    <span>Tải lại hồ sơ để lấy Collection</span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                ✓ Đã đồng bộ {syncedColCount} Collection ({syncedProfile.username})
+                {!syncedProfile.apiFlags.collections && (
+                  <span className="ml-1 font-normal text-slate-500 dark:text-zinc-400">
+                    • dùng tier mở khóa công khai
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+        )}
+
+        {onlyEligible && (
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
+            {[
+              { key: 'catacombs' as const, label: 'Catacombs', max: 50 },
+              { key: 'combat' as const, label: 'Combat', max: 60 },
+              { key: 'hotm' as const, label: 'HOTM', max: 10 },
+              { key: 'mining' as const, label: 'Mining', max: 60 },
+              { key: 'farming' as const, label: 'Farming', max: 60 },
+              { key: 'garden' as const, label: 'Garden', max: 15 },
+              { key: 'fishing' as const, label: 'Fishing', max: 50 },
+            ].map((f) => (
+              <label key={f.key} className="block text-[11px] text-slate-600 dark:text-zinc-400">
+                <span className="font-semibold">{f.label}</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={f.max}
+                  value={playerLevels[f.key]}
+                  onChange={(e) => {
+                    const val = Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0)));
+                    setPlayerLevels((prev) => ({ ...prev, [f.key]: val }));
+                  }}
+                  className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                />
+              </label>
+            ))}
+          </div>
         )}
       </div>
-
-      {onlyEligible && (
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
-          {[
-            { key: 'catacombs' as const, label: 'Catacombs', max: 50 },
-            { key: 'combat' as const, label: 'Combat', max: 60 },
-            { key: 'hotm' as const, label: 'HOTM', max: 10 },
-            { key: 'mining' as const, label: 'Mining', max: 60 },
-            { key: 'farming' as const, label: 'Farming', max: 60 },
-            { key: 'garden' as const, label: 'Garden', max: 15 },
-            { key: 'fishing' as const, label: 'Fishing', max: 50 },
-          ].map((f) => (
-            <label key={f.key} className="block text-[11px] text-slate-600 dark:text-zinc-400">
-              <span className="font-semibold">{f.label}</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={0}
-                max={f.max}
-                value={playerLevels[f.key]}
-                onChange={(e) => {
-                  const val = Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0)));
-                  setPlayerLevels((prev) => ({ ...prev, [f.key]: val }));
-                }}
-                className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
-              />
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    );
+  };
 
   // Cookie ROI
   const cookieProd = bazaar['BOOSTER_COOKIE'];
@@ -753,7 +828,7 @@ export function CalculatorsView({
                   </div>
                 </div>
               </div>
-              {renderLevelFilterBar(aiPlan.filteredByLevelCount)}
+              {renderLevelFilterBar(aiPlan.filteredByLevelCount, aiPlan.filteredByCollectionCount)}
             </LiquidGlassCard>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -832,6 +907,11 @@ export function CalculatorsView({
                 <p className="text-xs text-slate-500 dark:text-zinc-400">
                   Thử tăng ngân sách, xóa từ khóa lọc hoặc chuyển khẩu vị rủi ro sang Cân bằng / Mạo hiểm.
                 </p>
+                {onlyEligible && aiPlan.filteredByCollectionCount > 0 && (
+                  <p className="text-xs text-violet-700 dark:text-violet-300">
+                    Đang ẩn <strong>{aiPlan.filteredByCollectionCount}</strong> công thức Craft-Flip vì chưa đủ Collection — tắt nút &ldquo;Lọc đủ cấp &amp; Collection Craft&rdquo; để xem trước.
+                  </p>
+                )}
               </LiquidGlassCard>
             ) : (
               <div className="space-y-3">
@@ -913,16 +993,53 @@ export function CalculatorsView({
                         </div>
 
                         {item.strategyType === 'CRAFT_FLIP' && item.craftRecipe && (
-                          <div className="rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-1.5 text-[11px] text-violet-900 dark:border-violet-400/25 dark:bg-violet-500/10 dark:text-violet-200">
-                            <strong>{item.craftRecipe.label}:</strong> Mua {(alloc.qty * item.craftRecipe.inputQty).toLocaleString('en-US')}×{' '}
-                            <button
-                              type="button"
-                              onClick={() => onOpenWiki({ title: item.craftRecipe!.inputName, itemId: item.craftRecipe!.inputId })}
-                              className="underline decoration-dotted font-semibold hover:text-violet-700 dark:hover:text-white cursor-pointer"
-                            >
-                              {item.craftRecipe.inputName}
-                            </button>{' '}
-                            @ {formatCoins(item.craftRecipe.inputUnitPrice)} → Craft → Bán
+                          <div className="space-y-1.5 rounded-lg border border-violet-200 bg-violet-50/70 px-2.5 py-1.5 text-[11px] text-violet-900 dark:border-violet-400/25 dark:bg-violet-500/10 dark:text-violet-200">
+                            <div>
+                              <strong>{item.craftRecipe.label}:</strong> Mua {(alloc.qty * item.craftRecipe.inputQty).toLocaleString('en-US')}×{' '}
+                              <button
+                                type="button"
+                                onClick={() => onOpenWiki({ title: item.craftRecipe!.inputName, itemId: item.craftRecipe!.inputId })}
+                                className="underline decoration-dotted font-semibold hover:text-violet-700 dark:hover:text-white cursor-pointer"
+                              >
+                                {item.craftRecipe.inputName}
+                              </button>{' '}
+                              @ {formatCoins(item.craftRecipe.inputUnitPrice)} → Craft → Bán
+                            </div>
+                            {(() => {
+                              const { collectionReq, collectionCheck } = item.craftRecipe;
+                              if (collectionCheck.status === 'NO_REQ' || !collectionReq) {
+                                return (
+                                  <div className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white/70 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-white/10 dark:bg-black/30 dark:text-zinc-300">
+                                    ✓ Không yêu cầu Collection
+                                  </div>
+                                );
+                              }
+                              const reqTier = formatCollectionTier(collectionReq.requiredTier);
+                              if (collectionCheck.status === 'UNLOCKED') {
+                                const curTier = collectionCheck.currentTier;
+                                return (
+                                  <div className="inline-flex items-center gap-1 rounded border border-emerald-300/70 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                    ✓ Đủ Collection: {collectionReq.collectionName} {reqTier}
+                                    {curTier !== null && curTier > collectionReq.requiredTier
+                                      ? ` (hiện ${formatCollectionTier(curTier)})`
+                                      : ''}
+                                  </div>
+                                );
+                              }
+                              if (collectionCheck.status === 'LOCKED') {
+                                return (
+                                  <div className="inline-flex items-center gap-1 rounded border border-rose-300/80 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:border-rose-400/35 dark:bg-rose-500/15 dark:text-rose-200">
+                                    <Lock className="h-3 w-3 shrink-0" />
+                                    <span>{collectionCheck.reason}</span>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div className="inline-flex items-center gap-1 rounded border border-amber-300/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-500/15 dark:text-amber-200">
+                                  ? Yêu cầu {collectionReq.collectionName} {reqTier} ({collectionReq.requiredAmount.toLocaleString('en-US')}) — đồng bộ IGN để xác minh
+                                </div>
+                              );
+                            })()}
                           </div>
                         )}
 
@@ -1053,7 +1170,39 @@ export function CalculatorsView({
                               className="flex items-center gap-2 text-left hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
                             >
                               <WikiAssetIcon assetMap={assetMap} name={it.displayName} size="sm" rounded="lg" />
-                              <span className="font-medium text-slate-900 dark:text-white">{it.displayName}</span>
+                              <div className="min-w-0">
+                                <div className="font-medium text-slate-900 dark:text-white">{it.displayName}</div>
+                                {it.strategyType === 'CRAFT_FLIP' && it.craftRecipe && (() => {
+                                  const { collectionReq, collectionCheck } = it.craftRecipe;
+                                  if (collectionCheck.status === 'NO_REQ' || !collectionReq) {
+                                    return (
+                                      <div className="text-[10px] text-slate-500 dark:text-zinc-400">
+                                        Craft • Không cần Collection
+                                      </div>
+                                    );
+                                  }
+                                  const label = `${collectionReq.collectionName} ${formatCollectionTier(collectionReq.requiredTier)}`;
+                                  if (collectionCheck.status === 'UNLOCKED') {
+                                    return (
+                                      <div className="text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+                                        Craft • ✓ {label}
+                                      </div>
+                                    );
+                                  }
+                                  if (collectionCheck.status === 'LOCKED') {
+                                    return (
+                                      <div className="text-[10px] font-medium text-rose-700 dark:text-rose-300">
+                                        Craft • 🔒 Thiếu {label}
+                                      </div>
+                                    );
+                                  }
+                                  return (
+                                    <div className="text-[10px] font-medium text-amber-700 dark:text-amber-300">
+                                      Craft • ? {label}
+                                    </div>
+                                  );
+                                })()}
+                              </div>
                             </button>
                           </td>
                           <td className="py-2 px-2 text-center">

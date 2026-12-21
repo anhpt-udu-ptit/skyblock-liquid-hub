@@ -68,7 +68,21 @@ export interface SyncedPlayerProfile {
     inventories: boolean;
     museum: boolean;
   };
+  collections?: Record<string, number>;
+  collectionTiers?: Record<string, number>;
   syncedAt: string;
+}
+
+function extractNumberRecord(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const n = Number(v);
+    if (Number.isFinite(n) && n >= 0) {
+      out[k.toUpperCase()] = Math.floor(n);
+    }
+  }
+  return out;
 }
 
 const SKILL_LABELS: Record<string, string> = {
@@ -325,6 +339,17 @@ export async function fetchPlayerProfile(
   const fairySouls = d.stats?.playerStats?.fairySouls || d.memberData?.playerStats?.fairySouls || {};
   const accBag = d.unparsed?.accessoryBagSettings || {};
 
+  const rawCollections = d.collections ?? d.memberData?.collections;
+  const rawCollectionTiers = d.collectionTiers ?? d.memberData?.collectionTiers;
+  const parsedCollections = extractNumberRecord(rawCollections);
+  const hasCollectionsApi = Boolean(d.api?.collections);
+  const collections = hasCollectionsApi
+    ? (parsedCollections ?? {})
+    : parsedCollections && Object.keys(parsedCollections).length > 0
+    ? parsedCollections
+    : undefined;
+  const collectionTiers = extractNumberRecord(rawCollectionTiers);
+
   return {
     username: account.name,
     uuid: account.uuid,
@@ -358,10 +383,12 @@ export async function fetchPlayerProfile(
     uniqueMinionsCount: Object.keys(d.craftedMinions || {}).length,
     apiFlags: {
       skills: Boolean(d.api?.skills),
-      collections: Boolean(d.api?.collections),
+      collections: hasCollectionsApi,
       inventories: Boolean(d.api?.inventories),
       museum: Boolean(d.api?.museum),
     },
+    collections,
+    collectionTiers,
     syncedAt: new Date().toISOString(),
   };
 }

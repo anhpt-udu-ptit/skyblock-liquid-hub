@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import {
   buildAiFlipPlan,
   computeItemMomentum,
+  CRAFT_FLIP_RULES,
   predictAiBazaarFlips,
   predictCraftArbitrageFlips,
   recordBazaarSnapshot,
 } from '../src/lib/bazaarAiPredictor.ts';
+import { DEFAULT_PLAYER_LEVELS } from '../src/lib/itemRequirements.ts';
 
 function makeProduct(overrides) {
   return {
@@ -284,4 +286,91 @@ test('buildAiFlipPlan ưu tiên đa dạng hóa itemFamily khi phân bổ nhiề
   assert.equal(plan.allocations.length, 3);
   assert.equal(families.size, 3);
   assert.equal(plan.diversificationScore, 100);
+});
+
+test('CRAFT_FLIP_RULES có đủ thông tin Collection hợp lệ (trừ ENCHANTED_SNOW_BLOCK)', () => {
+  for (const rule of CRAFT_FLIP_RULES) {
+    if (rule.outputId === 'ENCHANTED_SNOW_BLOCK') {
+      assert.equal(rule.collection, undefined);
+      continue;
+    }
+    assert.ok(rule.collection, `Thiếu collection cho ${rule.outputId}`);
+    assert.ok(rule.collection.collectionId.length > 0);
+    assert.ok(rule.collection.requiredTier >= 1);
+    assert.ok(rule.collection.requiredAmount >= 1);
+  }
+});
+
+test('AI Craft-Flip lọc và cảnh báo chính xác theo Collection của người dùng', () => {
+  const bazaar = {
+    COBBLESTONE: makeProduct({
+      id: 'COBBLESTONE',
+      topBuyOrder: 2,
+      topSellOffer: 2.2,
+      buyPrice: 2.2,
+      sellPrice: 2,
+      buyMovingWeek: 5_000_000,
+      sellMovingWeek: 5_000_000,
+    }),
+    ENCHANTED_COBBLESTONE: makeProduct({
+      id: 'ENCHANTED_COBBLESTONE',
+      topBuyOrder: 400,
+      topSellOffer: 450,
+      buyPrice: 450,
+      sellPrice: 400,
+      buyMovingWeek: 500_000,
+      sellMovingWeek: 500_000,
+    }),
+    ROUGH_RUBY_GEM: makeProduct({
+      id: 'ROUGH_RUBY_GEM',
+      topBuyOrder: 3,
+      topSellOffer: 3.2,
+      buyPrice: 3.2,
+      sellPrice: 3,
+      buyMovingWeek: 5_000_000,
+      sellMovingWeek: 5_000_000,
+    }),
+    FLAWED_RUBY_GEM: makeProduct({
+      id: 'FLAWED_RUBY_GEM',
+      topBuyOrder: 300,
+      topSellOffer: 360,
+      buyPrice: 360,
+      sellPrice: 300,
+      buyMovingWeek: 500_000,
+      sellMovingWeek: 500_000,
+    }),
+  };
+
+  const playerLevels = {
+    ...DEFAULT_PLAYER_LEVELS,
+    collectionTiers: { COBBLESTONE: 5, GEMSTONE_COLLECTION: 1 },
+    hasCollectionData: true,
+  };
+
+  const strictPlan = buildAiFlipPlan(bazaar, undefined, {
+    budget: 5_000_000,
+    taxRate: 0.0125,
+    riskProfile: 'balanced',
+    strategy: 'craft',
+    onlyEligible: true,
+    playerLevels,
+  });
+  assert.ok(strictPlan.rankings.some((r) => r.id === 'ENCHANTED_COBBLESTONE'));
+  assert.equal(strictPlan.rankings.some((r) => r.id === 'FLAWED_RUBY_GEM'), false);
+  assert.ok(strictPlan.filteredByCollectionCount >= 1);
+
+  const unlockedAll = buildAiFlipPlan(bazaar, undefined, {
+    budget: 5_000_000,
+    taxRate: 0.0125,
+    riskProfile: 'balanced',
+    strategy: 'craft',
+    onlyEligible: false,
+    playerLevels,
+  });
+  const ruby = unlockedAll.rankings.find((r) => r.id === 'FLAWED_RUBY_GEM');
+  assert.ok(ruby);
+  assert.equal(ruby.craftRecipe?.collectionCheck.status, 'LOCKED');
+  assert.ok(ruby.warnings[0]?.includes('Gemstone II'));
+  assert.notEqual(ruby.signal, 'STRONG_BUY');
+  assert.notEqual(ruby.signal, 'BUY');
 });

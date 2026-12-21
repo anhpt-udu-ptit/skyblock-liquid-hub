@@ -14,6 +14,50 @@ export interface PlayerLevels {
   foraging: number;
   alchemy: number;
   slayers: Record<string, number>;
+  collections?: Record<string, number>;
+  collectionTiers?: Record<string, number>;
+  hasCollectionData?: boolean;
+}
+
+export interface CraftCollectionRequirement {
+  collectionId: string;
+  collectionName: string;
+  requiredTier: number;
+  requiredAmount: number;
+}
+
+export type CraftCollectionStatus = 'UNLOCKED' | 'LOCKED' | 'NO_REQ' | 'UNKNOWN';
+
+export interface CraftCollectionCheck {
+  status: CraftCollectionStatus;
+  eligible: boolean;
+  currentTier: number | null;
+  currentAmount: number | null;
+  missingAmount: number | null;
+  reason: string | null;
+}
+
+export function formatCollectionTier(tier: number): string {
+  const romans = [
+    '',
+    'I',
+    'II',
+    'III',
+    'IV',
+    'V',
+    'VI',
+    'VII',
+    'VIII',
+    'IX',
+    'X',
+    'XI',
+    'XII',
+    'XIII',
+    'XIV',
+    'XV',
+    'XVI',
+  ];
+  return romans[tier] ?? String(tier);
 }
 
 export const DEFAULT_PLAYER_LEVELS: PlayerLevels = {
@@ -61,6 +105,95 @@ export function levelsFromProfile(profile: SyncedPlayerProfile | null | undefine
     foraging: skillMap.get('foraging') ?? 0,
     alchemy: skillMap.get('alchemy') ?? 0,
     slayers,
+    collections: profile.collections,
+    collectionTiers: profile.collectionTiers,
+    hasCollectionData: Boolean(
+      profile.collectionTiers !== undefined ||
+        (profile.apiFlags?.collections && profile.collections !== undefined)
+    ),
+  };
+}
+
+export function checkCraftCollectionEligibility(
+  req: CraftCollectionRequirement | null | undefined,
+  levels?: PlayerLevels
+): CraftCollectionCheck {
+  if (!req) {
+    return {
+      status: 'NO_REQ',
+      eligible: true,
+      currentTier: null,
+      currentAmount: null,
+      missingAmount: null,
+      reason: null,
+    };
+  }
+
+  const hasData = Boolean(
+    levels &&
+      (levels.hasCollectionData ||
+        levels.collectionTiers !== undefined ||
+        levels.collections !== undefined)
+  );
+  const tierLabel = formatCollectionTier(req.requiredTier);
+
+  if (!hasData) {
+    return {
+      status: 'UNKNOWN',
+      eligible: true,
+      currentTier: null,
+      currentAmount: null,
+      missingAmount: null,
+      reason: `Cần ${req.collectionName} ${tierLabel} (${req.requiredAmount.toLocaleString('en-US')}) — đồng bộ IGN để kiểm tra`,
+    };
+  }
+
+  const key = req.collectionId.toUpperCase();
+  const currentTier =
+    levels!.collectionTiers !== undefined
+      ? (levels!.collectionTiers[key] ?? levels!.collectionTiers[req.collectionId] ?? 0)
+      : null;
+  const currentAmount =
+    levels!.collections !== undefined
+      ? (levels!.collections[key] ?? levels!.collections[req.collectionId] ?? 0)
+      : null;
+
+  const unlocked =
+    (currentTier !== null && currentTier >= req.requiredTier) ||
+    (currentAmount !== null && currentAmount >= req.requiredAmount);
+
+  if (unlocked) {
+    return {
+      status: 'UNLOCKED',
+      eligible: true,
+      currentTier,
+      currentAmount,
+      missingAmount: 0,
+      reason: null,
+    };
+  }
+
+  const missingAmount =
+    currentAmount !== null ? Math.max(0, req.requiredAmount - currentAmount) : null;
+  const curTierLabel =
+    currentTier !== null ? (currentTier > 0 ? formatCollectionTier(currentTier) : '0') : null;
+
+  let reason: string;
+  if (curTierLabel !== null && missingAmount !== null && missingAmount > 0) {
+    reason = `Thiếu ${req.collectionName} ${tierLabel} (hiện ${curTierLabel}, thiếu ${missingAmount.toLocaleString('en-US')})`;
+  } else if (curTierLabel !== null) {
+    reason = `Thiếu ${req.collectionName} ${tierLabel} (hiện ${curTierLabel})`;
+  } else {
+    reason = `Thiếu ${req.collectionName} ${tierLabel} (thiếu ${(missingAmount ?? req.requiredAmount).toLocaleString('en-US')})`;
+  }
+
+  return {
+    status: 'LOCKED',
+    eligible: false,
+    currentTier,
+    currentAmount,
+    missingAmount,
+    reason,
   };
 }
 
