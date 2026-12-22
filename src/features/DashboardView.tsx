@@ -34,6 +34,11 @@ import {
   getUpcomingEvents,
 } from '../lib/skyblockTime';
 import { formatCoins, type BazaarProduct, type ElectionData } from '../lib/hypixelApi';
+import {
+  loadAdvisorLearningState,
+  loadFlipLearningState,
+  summarizeFlipBrain,
+} from '../lib/aiSelfLearning';
 import { ROADMAP_STEPS } from '../data/roadmap';
 
 interface DashboardViewProps {
@@ -98,6 +103,8 @@ export function DashboardView({
   const recomb = bazaar['RECOMBOBULATOR_3000'];
   const eye = bazaar['SUMMONING_EYE'];
   const cookieHoursApprox = cookie ? (cookie.buyPrice / 4_000_000).toFixed(1) : null;
+  const flipBrainSummary = summarizeFlipBrain(loadFlipLearningState());
+  const advisorBrain = loadAdvisorLearningState();
 
   return (
     <div className="space-y-6">
@@ -215,6 +222,33 @@ export function DashboardView({
       </LiquidGlassCard>
 
       {/* Live Economy Snapshot */}
+      <LiquidGlassCard className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-violet-200/80 dark:border-violet-400/25">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-slate-900 dark:text-white">
+              <Brain className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+              Trí Tuệ AI Tự Học Toàn Hệ Thống (v3)
+            </span>
+            <LiquidGlassBadge label={`Flip Gen #${flipBrainSummary.generation}`} tone="INFO" />
+            <LiquidGlassBadge label={`Chuẩn dự báo ${flipBrainSummary.forecastAccuracyPct}%`} tone="F2P" />
+            <LiquidGlassBadge label={`Cố vấn Gen #${advisorBrain.generation}`} tone="EPIC" />
+          </div>
+          <p className="text-xs text-slate-600 dark:text-zinc-300">
+            AI Flipping tự đối chiếu diễn biến giá Bazaar + L2 Order Book (Holt 15p); AI Cố Vấn ghi nhớ <strong>{advisorBrain.completedRecIds.length}</strong> mục đã hoàn thành và tự cá nhân hóa theo phản hồi của bạn.
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <LiquidGlassButton size="sm" variant="accent" onClick={() => onNavigateTab('ai-flip')}>
+            <Brain className="h-3.5 w-3.5" />
+            <span>Mở AI Flip v3</span>
+          </LiquidGlassButton>
+          <LiquidGlassButton size="sm" variant="secondary" onClick={() => onNavigateTab('ai-advisor')}>
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Cố Vấn AI v3</span>
+          </LiquidGlassButton>
+        </div>
+      </LiquidGlassCard>
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <button
           type="button"

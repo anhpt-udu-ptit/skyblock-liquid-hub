@@ -3,6 +3,9 @@ import type { SyncedPlayerProfile } from './playerApi.ts';
 import type { NavTarget } from './navigation.ts';
 import { SKILL_GUIDES } from '../data/skillsAndStats.ts';
 import { COLLECTION_SPEED_GUIDES, CORE_UPGRADE_GUIDES } from '../data/fastUpgradeGuides.ts';
+import { SKYBLOCK_STATS } from '../data/skyblockStats.ts';
+import { COOKIE_BUFF_PERKS, MAX_BITS_STRATEGIES } from '../data/cookieAndBitsGuide.ts';
+import { computePlayerVelocity, type AdvisorLearningState } from './aiSelfLearning.ts';
 
 export type UpgradeFocusGoal = 'balanced' | 'combat_dungeon' | 'money' | 'skyblock_xp';
 
@@ -46,6 +49,11 @@ export interface AiUpgradeRecommendation {
   fastestSteps: string[];
   mayorSynergy: string | null;
   quickJumpTab?: NavTarget;
+  confidencePct: number;
+  learnedBoost: number;
+  completedByUser?: boolean;
+  dismissedByUser?: boolean;
+  personalizedEta?: string | null;
 }
 
 export interface AiUpgradeAnalysis {
@@ -55,11 +63,17 @@ export interface AiUpgradeAnalysis {
   quickWins: string[];
   bottlenecks: string[];
   activeMayor: string | null;
+  brainSummary: {
+    generation: number;
+    completedCount: number;
+    dominantPillarLabel: string;
+    coinsPerHourVelocity: number | null;
+  };
 }
 
 export interface AdvisorQaMatch {
   id: string;
-  sourceType: 'Đề xuất AI' | 'Skill Guide' | 'Collection' | 'Hệ thống cốt lõi';
+  sourceType: 'Đề xuất AI' | 'Skill Guide' | 'Collection' | 'Hệ thống cốt lõi' | 'Chỉ số /stats' | 'Cookie & Bits';
   title: string;
   subtitle: string;
   steps: string[];
@@ -219,7 +233,8 @@ function goalBoost(pillar: PillarHealth['id'], goal: UpgradeFocusGoal): number {
 export function analyzePlayerUpgrades(
   state: AdvisorPlayerState,
   election?: ElectionData | null,
-  bazaar?: Record<string, BazaarProduct>
+  bazaar?: Record<string, BazaarProduct>,
+  extra?: { learning?: AdvisorLearningState; profile?: SyncedPlayerProfile | null }
 ): AiUpgradeAnalysis {
   const mayor = election?.mayorName ?? null;
   const sk = (k: string) => state.skills[k] ?? 0;
@@ -227,6 +242,11 @@ export function analyzePlayerUpgrades(
 
   const cookiePrice = bazaar?.['BOOSTER_COOKIE']?.buyPrice ?? 0;
   const enchCanePrice = bazaar?.['ENCHANTED_SUGAR_CANE']?.buyPrice ?? 0;
+  const hotPotatoPrice = bazaar?.['HOT_POTATO_BOOK']?.buyPrice ?? 0;
+  const recombPrice = bazaar?.['RECOMBOBULATOR_3000']?.buyPrice ?? 0;
+  const learning = extra?.learning;
+  const syncedProf = extra?.profile ?? null;
+  const velocity = computePlayerVelocity(learning, syncedProf?.uuid);
 
   // Target Magical Power relative to progression
   const targetMp =
@@ -318,7 +338,7 @@ export function analyzePlayerUpgrades(
 
   const overallScore = Math.round(pillars.reduce((s, p) => s + p.score, 0) / pillars.length);
 
-  const recs: AiUpgradeRecommendation[] = [];
+  const recs: Array<Omit<AiUpgradeRecommendation, 'confidencePct' | 'learnedBoost'>> = [];
 
   // 1. Booster Cookie & Dailies
   if (!state.cookieActive) {
@@ -609,22 +629,198 @@ export function analyzePlayerUpgrades(
     });
   }
 
-  recs.sort((a, b) => b.roiScore - a.roiScore);
+  // 12. Unspent Tuning Points or missing Power Stone (0 coins instant DPS)
+  if (state.magicalPower >= 100 && syncedProf) {
+    const t = syncedProf.tuningSlot;
+    const spentTuning = t
+      ? t.health + t.defense + t.speed + t.strength + t.criticalDamage + t.criticalChance + t.intelligence + t.attackSpeed
+      : 0;
+    const availableTuning = Math.floor(state.magicalPower / 10);
+    if (!syncedProf.selectedPower || (t && spentTuning < availableTuning * 0.5)) {
+      recs.push({
+        id: 'power-tuning-unspent',
+        pillar: 'mp',
+        priority: 'S',
+        roiScore: clamp(92 + goalBoost('mp', state.focusGoal), 70, 100),
+        title: !syncedProf.selectedPower
+          ? 'Chọn Power Stone tại Maxwell ngay (Tăng DPS miễn phí!)'
+          : `Phân bổ ${Math.max(0, availableTuning - spentTuning)} Tuning Points đang bỏ trống`,
+        currentLabel: `${syncedProf.selectedPower || 'Chưa chọn'} • Đã dùng ${spentTuning}/${availableTuning} điểm`,
+        targetLabel: 'Power Stone phù hợp + Dùng hết Tuning Points',
+        whyNow: 'Chi phí 0 coins nhưng tăng ngay sát thương, Crit Damage, Intelligence hoặc Attack Speed tức thì.',
+        estCost: '0 coins (Miễn phí)',
+        estTime: '1 phút tại Maxwell',
+        expectedGain: '+10–25% hiệu quả chiến đấu tức thì',
+        fastestSteps: [
+          'Gõ /ab hoặc gặp Maxwell (Hub Thaumaturgist -28, 70, -69).',
+          'Chọn Power Stone Silky / Bloody / Itchy (Melee & Cung) hoặc Sighted (Mage) rồi cộng hết Tuning Points.',
+        ],
+        mayorSynergy: null,
+        quickJumpTab: 'tools',
+      });
+    }
+  }
 
+  // 13. Redstone Collection Accessory Bag gate
+  if (syncedProf?.collectionTiers && (syncedProf.collectionTiers.REDSTONE ?? 0) < 12 && state.magicalPower >= 180) {
+    const curRed = syncedProf.collectionTiers.REDSTONE ?? 0;
+    recs.push({
+      id: 'collection-redstone-bag',
+      pillar: 'collections_minions',
+      priority: 'S',
+      roiScore: clamp(83 + goalBoost('collections_minions', state.focusGoal), 60, 99),
+      title: 'Đẩy Redstone Collection mở tối đa ô Accessory Bag',
+      currentLabel: `Redstone Tier ${curRed}`,
+      targetLabel: 'Redstone Tier 12+ (mở full Bag)',
+      whyNow: 'Magical Power chỉ tính các Talisman nằm trong Accessory Bag — thiếu slot sẽ chặn đứng DPS của bạn.',
+      estCost: 'Rẻ (đặt 4–6 Redstone Minion T5–T7)',
+      estTime: 'Thụ động 2–4 ngày',
+      expectedGain: 'Mở rộng hàng chục ô Accessory Bag vĩnh viễn',
+      fastestSteps: [
+        'Đặt 4–6 Redstone Minion kèm Super Compactor 3000 & Enchanted Lava Bucket trên Private Island.',
+        'Kết hợp đào Redstone ở Deep Caverns / Crystal Hollows nếu cần mở gấp.',
+      ],
+      mayorSynergy: mayor === 'Derpy' ? 'Derpy nhân đôi tốc độ Minion — max Redstone siêu nhanh!' : null,
+      quickJumpTab: 'events',
+    });
+  }
+
+  // 14. Carpentry 50 via profitable Craft-Flip BZ
+  if (sk('carpentry') < 40) {
+    recs.push({
+      id: 'carpentry-craft-flip',
+      pillar: 'skills',
+      priority: mayor === 'Derpy' ? 'A' : 'B',
+      roiScore: clamp((mayor === 'Derpy' ? 78 : 54) + goalBoost('skills', state.focusGoal), 40, 94),
+      title: 'Kéo Carpentry 50 bằng Craft-Flip Bazaar (vừa lên cấp vừa có lãi)',
+      currentLabel: `Carpentry Lv.${sk('carpentry')}`,
+      targetLabel: 'Carpentry Lv.50',
+      whyNow: 'Nén nguyên liệu lên Enchanted Block qua mục Craft-Flip BZ thường hòa vốn hoặc lời nhẹ, tặng +50 Health & Skill Average miễn phí.',
+      estCost: '0 coins (tự sinh lời nếu chọn đúng kèo BZ)',
+      estTime: '30–60 phút',
+      expectedGain: `+${50 - sk('carpentry')} Health vĩnh viễn + lãi Bazaar`,
+      fastestSteps: [
+        'Mở mục Kinh Tế → AI Dự Đoán Flip → chọn chiến lược Craft-Flip BZ.',
+        'Lọc công thức đủ Collection của bạn, Buy Order nguyên liệu → Craft → Sell Offer.',
+      ],
+      mayorSynergy: mayor === 'Derpy' ? 'Derpy +50% XP: dồn craft lúc này tiết kiệm 33% thời gian!' : null,
+      quickJumpTab: 'ai-flip',
+    });
+  }
+
+  // 15. Recombobulator / Hot Potato Book efficiency using live BZ prices
+  if (state.magicalPower >= 150) {
+    const useRecomb = state.magicalPower >= 650;
+    const hpbTxt = hotPotatoPrice > 0 ? `~${fmtCompactCoins(hotPotatoPrice)}/cuốn` : 'Bazaar live';
+    const recombTxt = recombPrice > 0 ? `~${fmtCompactCoins(recombPrice)}/cái` : 'Bazaar live';
+    recs.push({
+      id: 'recomb-potato-efficiency',
+      pillar: 'mp',
+      priority: 'B',
+      roiScore: clamp((useRecomb ? 68 : 50) + goalBoost('mp', state.focusGoal), 38, 88),
+      title: useRecomb
+        ? 'Tối ưu Recombobulator 3000 lên Talisman Legendary/Mythic'
+        : 'Chưa nên Recombobulate sớm — ưu tiên Hot Potato Books & Talisman rẻ',
+      currentLabel: `${state.magicalPower} MP`,
+      targetLabel: useRecomb ? 'Recombobulate Talisman bậc cao' : '600+ MP trước khi Recomb',
+      whyNow: useRecomb
+        ? `Recomb (${recombTxt}) ở mốc ${state.magicalPower} MP bắt đầu cho tỷ lệ Coins/MP rất đáng tiền.`
+        : `Với MP < 600, mua Talisman mới rẻ hơn nhiều so với Recomb (${recombTxt}). Hãy gắn Hot Potato Book (${hpbTxt}) lên vũ khí/giáp chính trước.`,
+      estCost: useRecomb ? recombTxt : hpbTxt,
+      estTime: '5 phút',
+      expectedGain: useRecomb ? '+6 đến +8 MP mỗi Recomb trên Legendary' : '+20 Dmg & +20 Str trên vũ khí chính (10 cuốn HPB)',
+      fastestSteps: [
+        useRecomb
+          ? 'Chỉ Recombobulate Talisman Legendary trước, sau đó đến Epic.'
+          : 'Gắn đủ 10 Hot Potato Book lên vũ khí chính và 4 mảnh giáp chính.',
+      ],
+      mayorSynergy: null,
+      quickJumpTab: 'market',
+    });
+  }
+
+  // Apply self-learning adjustments from user feedback
+  const completedSet = new Set(learning?.completedRecIds ?? []);
+  const dismissedSet = new Set(learning?.dismissedRecIds ?? []);
+  const helpfulMap = learning?.helpfulCounts ?? {};
+  const affinities = learning?.pillarAffinities ?? {};
+
+  const finalRecs: AiUpgradeRecommendation[] = recs.map((r) => {
+    const aff = affinities[r.pillar] ?? 1.0;
+    const helpfulCount = helpfulMap[r.id] ?? 0;
+    const completedByUser = completedSet.has(r.id);
+    const dismissedByUser = dismissedSet.has(r.id);
+    const learnedBoost =
+      Math.round((aff - 1.0) * 40) +
+      Math.min(15, helpfulCount * 5) +
+      (dismissedByUser ? -30 : 0);
+    const adjustedScore = clamp(
+      Math.round(r.roiScore * aff + Math.min(15, helpfulCount * 5) + (dismissedByUser ? -30 : 0)),
+      5,
+      100
+    );
+    const confidencePct = clamp(
+      Math.round(72 + (syncedProf ? 14 : 0) + (mayor ? 6 : 0) + Math.min(6, helpfulCount * 2)),
+      65,
+      98
+    );
+
+    let personalizedEta: string | null = null;
+    if (velocity.coinsPerHour && velocity.coinsPerHour > 0 && r.id === 'mp-upgrade') {
+      const estCoins = Math.max(5_000_000, (targetMp - state.magicalPower) * 120_000);
+      const hrs = Math.round((estCoins / velocity.coinsPerHour) * 10) / 10;
+      personalizedEta = `Theo tốc độ thật (~${fmtCompactCoins(velocity.coinsPerHour)}/h): ~${hrs}h farm`;
+    }
+
+    return {
+      ...r,
+      roiScore: adjustedScore,
+      confidencePct,
+      learnedBoost,
+      completedByUser,
+      dismissedByUser,
+      personalizedEta,
+    };
+  });
+
+  finalRecs.sort((a, b) => {
+    const aDone = a.completedByUser ? 1 : 0;
+    const bDone = b.completedByUser ? 1 : 0;
+    if (aDone !== bDone) return aDone - bDone;
+    return b.roiScore - a.roiScore;
+  });
+
+  const activeRecs = finalRecs.filter((r) => !r.completedByUser && !r.dismissedByUser);
   const bottlenecks = pillars
     .filter((p) => p.score < 50)
     .sort((a, b) => a.score - b.score)
     .map((p) => `${p.label} (${p.score}/100): ${p.summary}`);
 
-  const quickWins = recs.slice(0, 3).map((r) => `${r.title} (${r.estTime})`);
+  const quickWins = activeRecs.slice(0, 3).map((r) => `${r.title} (${r.estTime})`);
+
+  const pillarLabelMap = new Map(pillars.map((p) => [p.id, p.label]));
+  let domPillarId: PillarHealth['id'] = 'mp';
+  let domVal = -Infinity;
+  for (const [k, v] of Object.entries(affinities)) {
+    if (v > domVal && pillarLabelMap.has(k as PillarHealth['id'])) {
+      domVal = v;
+      domPillarId = k as PillarHealth['id'];
+    }
+  }
 
   return {
     overallScore,
     pillars,
-    recommendations: recs,
+    recommendations: finalRecs,
     quickWins,
     bottlenecks,
     activeMayor: mayor,
+    brainSummary: {
+      generation: learning?.generation ?? 0,
+      completedCount: completedSet.size,
+      dominantPillarLabel: (learning?.generation ?? 0) === 0 ? 'Cân bằng mặc định' : (pillarLabelMap.get(domPillarId) ?? 'Magical Power'),
+      coinsPerHourVelocity: velocity.coinsPerHour,
+    },
   };
 }
 
@@ -637,102 +833,197 @@ function normalizeVi(raw: string): string {
     .trim();
 }
 
+const INTENT_SYNONYMS: Array<{ triggers: string[]; expand: string[] }> = [
+  { triggers: ['kiem tien', 'lam giau', 'ngheo', 'coin', 'coins', 'money'], expand: ['bazaar', 'flip', 'farming', 'mining', 'garden', 'powder', 'minion'] },
+  { triggers: ['hay chet', 'trau', 'giap', 'mau', 'song sot', 'ehp'], expand: ['health', 'defense', 'true defense', 'vitality', 'fairy souls', 'slayer'] },
+  { triggers: ['mana', 'phep', 'mage', 'hyperion'], expand: ['intelligence', 'ability damage', 'enchanting', 'alchemy'] },
+  { triggers: ['toc danh', 'ban nhanh', 'juju', 'term', 'shortbow'], expand: ['attack speed', 'crit chance', 'enderman', 'slayer', 'mp'] },
+  { triggers: ['sat thuong', 'dps', 'khoe', 'manh', 'damage'], expand: ['strength', 'crit damage', 'magical power', 'ferocity'] },
+  { triggers: ['flip', 'craft', 'bazaar', 'bz'], expand: ['carpentry', 'bazaar', 'craft-flip', 'cookie'] },
+  { triggers: ['cookie', 'bits', 'bit', 'fame', 'museum'], expand: ['booster cookie', 'bits', 'fame rank', 'museum'] },
+  { triggers: ['cau ca', 'ca', 'fishing', 'lava'], expand: ['sea creature', 'fishing speed', 'double hook', 'marina'] },
+  { triggers: ['dao mo', 'gemstone', 'pristine', 'mining'], expand: ['hotm', 'powder', 'mining fortune', 'mining speed', 'pristine'] },
+];
+
+export function synthesizeDirectAiAnswer(
+  query: string,
+  state: AdvisorPlayerState,
+  analysis: AiUpgradeAnalysis,
+  bazaar?: Record<string, BazaarProduct>
+): string | null {
+  const q = normalizeVi(query);
+  if (q.length < 2) return null;
+
+  const ctx = `Ở trạng thái SB Lv.${state.skyblockLevel}, ${state.magicalPower} MP và ${fmtCompactCoins(state.coins)} coins`;
+  const mayorNote = analysis.activeMayor ? ` (Mayor hiện tại: ${analysis.activeMayor})` : '';
+
+  if (/kiem tien|lam giau|ngheo|flip|bazaar/.test(q)) {
+    const cookiePrice = bazaar?.['BOOSTER_COOKIE']?.buyPrice ?? 0;
+    const cookieHint = cookiePrice > 0 ? ` (Cookie hiện tại ~${fmtCompactCoins(cookiePrice)})` : '';
+    return `${ctx}${mayorNote}: ưu tiên vốn ngắn hạn bằng AI Dự Đoán Flip / Craft-Flip BZ${cookieHint}, song song đẩy ${state.hotmLevel < 7 ? 'HOTM 7 & Powder' : 'Garden/Farming'} để có nguồn tiền ổn định 15M–40M+/giờ.`;
+  }
+  if (/hay chet|trau|giap|mau|ehp/.test(q)) {
+    return `${ctx}: độ trâu tính bằng EHP = HP × (1 + Defense/100). Hãy lấy đủ Fairy Souls (${state.fairySouls}/293), nâng Farming/Mining & enchant Growth/Protection V trước khi vào Dungeon cao hơn.`;
+  }
+  if (/strength|crit damage|dps|sat thuong|manh/.test(q)) {
+    return `${ctx}: mỗi +1 Strength cộng +1% hệ số (1 + Strength/100) nhân chéo với Crit Damage. Mục tiêu tốt nhất là giữ tỷ lệ Strength ≈ Crit Damage (1:1) và đẩy Magical Power lên mốc cao hơn trước khi đổi vũ khí đắt tiền.`;
+  }
+  if (/cookie|bit|bits|fame/.test(q)) {
+    return `${ctx}: để tối đa Bits hãy tăng Fame Rank (1.0× → 2.6×) & Museum Milestone (+1%/bậc, đều hồi tố!), đeo Bits Talisman (+10% tốc rút) và đổi đúng món Coins/Bit cao nhất trong tab Công cụ → Cookie & Bits.`;
+  }
+  const top = analysis.recommendations.find((r) => !r.completedByUser && !r.dismissedByUser);
+  if (top) {
+    return `${ctx}${mayorNote}: bước ROI cao nhất cho bạn ngay lúc này là "${top.title}" (${top.estTime} • ${top.expectedGain}).`;
+  }
+  return null;
+}
+
 export function answerUpgradeQuestion(
   query: string,
   _state: AdvisorPlayerState,
-  analysis: AiUpgradeAnalysis
+  analysis: AiUpgradeAnalysis,
+  extra?: { learning?: AdvisorLearningState }
 ): AdvisorQaMatch[] {
   const q = normalizeVi(query);
   if (!q) return [];
-  const terms = q.split(/\s+/).filter((t) => t.length >= 2);
-  if (terms.length === 0) return [];
+  const rawTerms = q.split(/\s+/).filter((t) => t.length >= 2);
+  if (rawTerms.length === 0) return [];
+
+  const expandedSet = new Set<string>(rawTerms);
+  for (const rule of INTENT_SYNONYMS) {
+    if (rule.triggers.some((tr) => q.includes(tr))) {
+      for (const ex of rule.expand) expandedSet.add(ex);
+    }
+  }
+  const terms = [...expandedSet];
+  const helpfulMap = extra?.learning?.helpfulCounts ?? {};
 
   const scored: Array<{ score: number; match: AdvisorQaMatch }> = [];
+  const addMatch = (baseScore: number, match: AdvisorQaMatch) => {
+    const learnedBonus = Math.min(12, (helpfulMap[match.id] ?? 0) * 4);
+    scored.push({ score: baseScore + learnedBonus, match });
+  };
 
   for (const r of analysis.recommendations) {
     const hay = normalizeVi(`${r.title} ${r.whyNow} ${r.fastestSteps.join(' ')}`);
-    let score = hay.includes(q) ? 10 : 0;
-    for (const t of terms) if (hay.includes(t)) score += 3;
+    let score = hay.includes(q) ? 12 : 0;
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 4 : 2;
     if (score > 0) {
-      scored.push({
-        score: score + (r.priority === 'S' ? 2 : 0),
-        match: {
-          id: `rec-${r.id}`,
-          sourceType: 'Đề xuất AI',
-          title: r.title,
-          subtitle: `${r.currentLabel} → ${r.targetLabel} • Ưu tiên ${r.priority}`,
-          steps: r.fastestSteps,
-          quickJumpTab: r.quickJumpTab,
-        },
+      addMatch(score + (r.priority === 'S' ? 2 : 0), {
+        id: `rec-${r.id}`,
+        sourceType: 'Đề xuất AI',
+        title: r.title,
+        subtitle: `${r.currentLabel} → ${r.targetLabel} • Ưu tiên ${r.priority}`,
+        steps: r.fastestSteps,
+        quickJumpTab: r.quickJumpTab,
       });
     }
   }
 
   for (const c of COLLECTION_SPEED_GUIDES) {
     const hay = normalizeVi(`${c.name} collection ${c.keyUnlocks} ${c.fastestMethod} ${c.proTip}`);
-    let score = hay.includes(q) ? 10 : 0;
-    for (const t of terms) if (hay.includes(t)) score += 3;
+    let score = hay.includes(q) ? 12 : 0;
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 4 : 2;
     if (score > 0) {
-      scored.push({
-        score,
-        match: {
-          id: `col-${c.id}`,
-          sourceType: 'Collection',
-          title: `Collection: ${c.name} (${c.targetTier})`,
-          subtitle: `${c.priority} • Thời gian: ${c.estTime}`,
-          steps: [
-            `Mở khóa: ${c.keyUnlocks}`,
-            `Nhanh nhất: ${c.fastestMethod}`,
-            `Minion: ${c.minionSetup}`,
-          ],
-          wikiTitle: c.wikiTitle,
-        },
+      addMatch(score, {
+        id: `col-${c.id}`,
+        sourceType: 'Collection',
+        title: `Collection: ${c.name} (${c.targetTier})`,
+        subtitle: `${c.priority} • Thời gian: ${c.estTime}`,
+        steps: [
+          `Mở khóa: ${c.keyUnlocks}`,
+          `Nhanh nhất: ${c.fastestMethod}`,
+          `Minion: ${c.minionSetup}`,
+        ],
+        wikiTitle: c.wikiTitle,
       });
     }
   }
 
   for (const g of CORE_UPGRADE_GUIDES) {
     const hay = normalizeVi(`${g.title} ${g.summary} ${g.fastestSteps.join(' ')}`);
-    let score = hay.includes(q) ? 10 : 0;
-    for (const t of terms) if (hay.includes(t)) score += 3;
+    let score = hay.includes(q) ? 12 : 0;
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 4 : 2;
     if (score > 0) {
-      scored.push({
-        score,
-        match: {
-          id: `core-${g.id}`,
-          sourceType: 'Hệ thống cốt lõi',
-          title: g.title,
-          subtitle: `${g.quickTarget} • Ưu tiên ${g.priority}`,
-          steps: g.fastestSteps.slice(0, 3),
-          quickJumpTab: g.quickJumpTab,
-          wikiTitle: g.wikiTitle,
-        },
+      addMatch(score, {
+        id: `core-${g.id}`,
+        sourceType: 'Hệ thống cốt lõi',
+        title: g.title,
+        subtitle: `${g.quickTarget} • Ưu tiên ${g.priority}`,
+        steps: g.fastestSteps.slice(0, 3),
+        quickJumpTab: g.quickJumpTab,
+        wikiTitle: g.wikiTitle,
       });
     }
   }
 
   for (const s of SKILL_GUIDES) {
     const hay = normalizeVi(`${s.name} skill ${s.earlyMethod} ${s.midLateMethod} ${s.wisdomSources} ${s.proTips.join(' ')}`);
-    let score = hay.includes(q) ? 10 : 0;
-    for (const t of terms) if (hay.includes(t)) score += 3;
+    let score = hay.includes(q) ? 12 : 0;
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 4 : 2;
     if (score > 0) {
-      scored.push({
-        score,
-        match: {
-          id: `skill-${s.key}`,
-          sourceType: 'Skill Guide',
-          title: `Skill: ${s.name} (Max Lv.${s.maxLevel})`,
-          subtitle: `XP/giờ ước tính: ${s.xpPerHour}`,
-          steps: [
-            `Đầu game: ${s.earlyMethod}`,
-            `Giữa/Cuối: ${s.midLateMethod}`,
-            `Wisdom: ${s.wisdomSources}`,
-          ],
-          quickJumpTab: 'events',
-          wikiTitle: `${s.name} Skill`,
-        },
+      addMatch(score, {
+        id: `skill-${s.key}`,
+        sourceType: 'Skill Guide',
+        title: `Skill: ${s.name} (Max Lv.${s.maxLevel})`,
+        subtitle: `XP/giờ ước tính: ${s.xpPerHour}`,
+        steps: [
+          `Đầu game: ${s.earlyMethod}`,
+          `Giữa/Cuối: ${s.midLateMethod}`,
+          `Wisdom: ${s.wisdomSources}`,
+        ],
+        quickJumpTab: 'events',
+        wikiTitle: `${s.name} Skill`,
       });
     }
+  }
+
+  for (const st of SKYBLOCK_STATS) {
+    const nameNorm = normalizeVi(`${st.name} ${st.viName}`);
+    const hay = normalizeVi(`${st.name} ${st.viName} ${st.perPointShort} ${st.perPointDetail} ${st.formula}`);
+    let score = hay.includes(q) ? 14 : 0;
+    for (const t of rawTerms) {
+      if (normalizeVi(st.name) === t || normalizeVi(st.name).includes(t)) score += 14;
+      else if (nameNorm.includes(t)) score += 6;
+    }
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 4 : 2;
+    if (score >= 4) {
+      addMatch(score, {
+        id: `stat-${st.id}`,
+        sourceType: 'Chỉ số /stats',
+        title: `${st.symbol} ${st.name} (${st.viName})`,
+        subtitle: st.perPointShort,
+        steps: [st.perPointDetail, `Công thức: ${st.formula}`, st.concreteExample],
+        quickJumpTab: 'profile',
+      });
+    }
+  }
+
+  for (const sec of MAX_BITS_STRATEGIES) {
+    const hay = normalizeVi(`cookie bits ${sec.title} ${sec.summary} ${sec.steps.join(' ')}`);
+    let score = hay.includes(q) ? 12 : 0;
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 4 : 2;
+    if (score >= 4) {
+      addMatch(score, {
+        id: `bits-${sec.id}`,
+        sourceType: 'Cookie & Bits',
+        title: sec.title,
+        subtitle: sec.badge,
+        steps: sec.steps,
+        quickJumpTab: 'tools',
+      });
+    }
+  }
+
+  if (/cookie|buff|tan dung/.test(q)) {
+    addMatch(10, {
+      id: 'bits-cookie-perks',
+      sourceType: 'Cookie & Bits',
+      title: 'Tận dụng triệt để 8 quyền lợi Booster Cookie (4 ngày)',
+      subtitle: 'Lệnh từ xa + Wisdom + Magic Find',
+      steps: COOKIE_BUFF_PERKS.slice(0, 4).map((p) => `${p.title}: ${p.howToMaximize}`),
+      quickJumpTab: 'tools',
+    });
   }
 
   return scored

@@ -11,6 +11,15 @@ import {
   type CraftCollectionRequirement,
   type PlayerLevels,
 } from './itemRequirements.ts';
+import {
+  analyzeOrderBookMicrostructure,
+  forecastPriceHolt,
+  getPosteriorReliability,
+  summarizeFlipBrain,
+  type FlipBrainSummary,
+  type FlipLearningState,
+  type PendingFlipHypothesis,
+} from './aiSelfLearning.ts';
 
 export type FlipRiskProfile = 'safe' | 'balanced' | 'aggressive';
 export type AiSignal = 'STRONG_BUY' | 'BUY' | 'WATCH' | 'AVOID';
@@ -55,6 +64,7 @@ export interface AiFlipOptions {
   playerLevels?: PlayerLevels;
   strategy?: FlipStrategy;
   snapshotHistory?: BazaarSnapshotEntry[];
+  learningState?: FlipLearningState;
 }
 
 export interface AiFlipCandidate extends BazaarFlipCandidate {
@@ -75,6 +85,13 @@ export interface AiFlipCandidate extends BazaarFlipCandidate {
   npcFloorProtected: boolean;
   maxDownsidePct: number | null;
   momentum: ItemMomentum;
+  orderBookImbalance: number;
+  spoofTrapDetected: boolean;
+  forecastSell15m: number;
+  forecastRoi15mPct: number;
+  volatilityPct: number;
+  winProbabilityPct: number;
+  learnedScoreDelta: number;
   scoreBreakdown: {
     profit: number;
     liquidity: number;
@@ -114,6 +131,8 @@ export interface AiFlipPlan {
   trackedSnapshots: number;
   craftOpportunitiesCount: number;
   npcSafeCount: number;
+  brainSummary: FlipBrainSummary;
+  pendingHypotheses: PendingFlipHypothesis[];
   projections: {
     oneCycle: number;
     oneHour: number;
@@ -122,13 +141,16 @@ export interface AiFlipPlan {
   };
 }
 
-const SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v1';
-const MAX_SNAPSHOTS = 12;
+const SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v2';
+const LEGACY_SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v1';
+const MAX_SNAPSHOTS = 24;
 
 export function loadBazaarSnapshots(): BazaarSnapshotEntry[] {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return [];
-    const raw = window.sessionStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (typeof window === 'undefined') return [];
+    const raw =
+      window.localStorage?.getItem(SNAPSHOT_STORAGE_KEY) ||
+      window.sessionStorage?.getItem(LEGACY_SNAPSHOT_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -142,11 +164,13 @@ export function loadBazaarSnapshots(): BazaarSnapshotEntry[] {
 
 export function saveBazaarSnapshots(history: BazaarSnapshotEntry[]): void {
   try {
-    if (typeof window === 'undefined' || !window.sessionStorage) return;
-    window.sessionStorage.setItem(
-      SNAPSHOT_STORAGE_KEY,
-      JSON.stringify(history.slice(-MAX_SNAPSHOTS))
-    );
+    if (typeof window === 'undefined') return;
+    const payload = JSON.stringify(history.slice(-MAX_SNAPSHOTS));
+    if (window.localStorage) {
+      window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, payload);
+    } else if (window.sessionStorage) {
+      window.sessionStorage.setItem(LEGACY_SNAPSHOT_STORAGE_KEY, payload);
+    }
   } catch {
     // ignore quota errors
   }
@@ -480,12 +504,54 @@ const RISK_WEIGHTS: Record<
   aggressive: { profit: 0.5, liquidity: 0.15, stability: 0.15, speed: 0.2, minStability: 25, minOrders: 2 },
 };
 
+function getEffectiveWeights(riskProfile: FlipRiskProfile, learning?: FlipLearningState) {
+  const base = RISK_WEIGHTS[riskProfile];
+  if (!learning) return base;
+  const lw = learning.weights;
+  const rawProfit = base.profit * lw.profit;
+  const rawLiq = base.liquidity * lw.liquidity;
+  const rawStab = base.stability * lw.stability;
+  const rawSpeed = base.speed * lw.speed;
+  const sum = rawProfit + rawLiq + rawStab + rawSpeed;
+  if (sum <= 0) return base;
+  return {
+    ...base,
+    profit: rawProfit / sum,
+    liquidity: rawLiq / sum,
+    stability: rawStab / sum,
+    speed: rawSpeed / sum,
+  };
+}
+
+function extractSellSeries(
+  id: string,
+  currentSell: number,
+  history?: BazaarSnapshotEntry[]
+): Array<{ ts: number; price: number }> {
+  const series: Array<{ ts: number; price: number }> = [];
+  if (history && history.length > 0) {
+    for (const snap of history) {
+      const entry = snap.items[id];
+      if (entry && entry[1] > 0) {
+        series.push({ ts: snap.ts, price: entry[1] });
+      }
+    }
+  }
+  if (currentSell > 0) {
+    const last = series[series.length - 1];
+    if (!last || Math.abs(last.price - currentSell) > 0.01) {
+      series.push({ ts: last ? Math.max(last.ts + 15_000, Date.now()) : Date.now(), price: currentSell });
+    }
+  }
+  return series;
+}
+
 export function predictAiBazaarFlips(
   bazaar: Record<string, BazaarProduct>,
   liveItems: Map<string, LiveItemMeta> | undefined,
   options: AiFlipOptions
 ): AiFlipCandidate[] {
-  const weights = RISK_WEIGHTS[options.riskProfile];
+  const weights = getEffectiveWeights(options.riskProfile, options.learningState);
   const minWeekVol =
     options.minWeeklyVolume ??
     (options.riskProfile === 'safe' ? 100_000 : options.riskProfile === 'balanced' ? 40_000 : 10_000);
@@ -588,12 +654,23 @@ export function predictAiBazaarFlips(
         ? Math.round(Math.max(0, ((buyOrderPrice - npcSellPrice) / buyOrderPrice) * 100) * 10) / 10
         : null;
 
-    // Momentum from session snapshot history
+    // Momentum from session snapshot history + Holt 15m forecast + L2 microstructure
     const momentum = computeItemMomentum(p.id, p, options.snapshotHistory);
     let momentumBonus = 0;
     if (momentum.trendTag === 'UPTREND' && momentum.buyDeltaPct >= 0.5) momentumBonus = 5;
     else if (momentum.buyDeltaPct > 0.5 && momentum.sellDeltaPct >= 0) momentumBonus = 3;
     else if (momentum.sellDeltaPct <= -3) momentumBonus = momentum.sellDeltaPct <= -6 ? -16 : -10;
+    momentumBonus = Math.round(momentumBonus * (options.learningState?.weights.momentum ?? 1.0));
+
+    const micro = analyzeOrderBookMicrostructure(p);
+    const sellSeries = extractSellSeries(p.id, sellOfferPrice, options.snapshotHistory);
+    const holt = forecastPriceHolt(sellSeries, 15);
+    const forecastSell15m = strategyType === 'NPC_FLOOR' ? sellOfferPrice : (holt.forecastPrice > 0 ? holt.forecastPrice : sellOfferPrice);
+    const forecastNetRev15m = strategyType === 'NPC_FLOOR' ? sellOfferPrice : (forecastSell15m - 0.1) * (1 - options.taxRate);
+    const forecastRoi15mPct = buyOrderPrice > 0 ? Math.round(((forecastNetRev15m - buyOrderPrice) / buyOrderPrice) * 1000) / 10 : 0;
+
+    const itemFamily = getItemFamily(p.id);
+    const posterior = getPosteriorReliability(options.learningState, p.id, itemFamily);
 
     // Undercut risk
     const undercutRisk = computeUndercutRisk(
@@ -660,11 +737,18 @@ export function predictAiBazaarFlips(
     if (isManipulated) aiScore -= 28;
     if (stabilityScore < weights.minStability) aiScore -= 12;
 
+    // Self-learning & L2 microstructure adjustments
+    aiScore += posterior.learnedScoreDelta;
+    aiScore += Math.round(micro.obi * 5);
+    if (micro.spoofTrapDetected && strategyType !== 'NPC_FLOOR') aiScore -= 22;
+    const forecastBearish = momentum.sampleCount >= 2 && forecastRoi15mPct <= 0 && strategyType !== 'NPC_FLOOR';
+    if (forecastBearish) aiScore -= 12;
+
     aiScore = clamp(Math.round(aiScore), 0, 100);
 
     let signal: AiSignal = 'AVOID';
-    if (!isManipulated && aiScore >= 72 && stabilityScore >= 55) signal = 'STRONG_BUY';
-    else if (!isManipulated && aiScore >= 56) signal = 'BUY';
+    if (!isManipulated && !micro.spoofTrapDetected && !forecastBearish && aiScore >= 72 && stabilityScore >= 55) signal = 'STRONG_BUY';
+    else if (!isManipulated && !micro.spoofTrapDetected && !forecastBearish && aiScore >= 56) signal = 'BUY';
     else if (aiScore >= 40) signal = 'WATCH';
 
     const confidencePct = clamp(
@@ -675,6 +759,18 @@ export function predictAiBazaarFlips(
           (strategyType === 'NPC_FLOOR' ? 10 : 0)
       ),
       15,
+      98
+    );
+
+    const winProbabilityPct = clamp(
+      Math.round(
+        confidencePct * 0.45 +
+          posterior.posteriorWinProb * 100 * 0.4 +
+          (micro.spoofTrapDetected ? -18 : 8) +
+          micro.obi * 6 -
+          Math.min(12, holt.volatilityPct * 1.5)
+      ),
+      12,
       98
     );
 
@@ -701,6 +797,12 @@ export function predictAiBazaarFlips(
     }
     if (mayorCatalyst) reasons.push(mayorCatalyst);
 
+    if (micro.spoofTrapDetected && strategyType !== 'NPC_FLOOR') {
+      warnings.push('Phát hiện tường lệnh ảo mỏng (1–3 món lệch giá >8% so với tầng 2) — tránh đặt đè mù quáng!');
+    }
+    if (forecastBearish) {
+      warnings.push('Dự báo Holt 15 phút tới: giá bán có xu hướng thu hẹp biên lãi.');
+    }
     if (isManipulated) warnings.push('Cảnh báo thao túng: số lệnh thấp hoặc giá đầu sổ lệch mạnh trung bình.');
     if (momentum.sellDeltaPct <= -3) {
       warnings.push(`Giá Sell đang giảm nhanh (${momentum.sellDeltaPct.toFixed(1)}%) — rủi ro kẹt vốn.`);
@@ -733,12 +835,19 @@ export function predictAiBazaarFlips(
       reasons: reasons.slice(0, 3),
       warnings: warnings.slice(0, 2),
       strategyType,
-      itemFamily: getItemFamily(p.id),
+      itemFamily,
       undercutRisk,
       npcSellPrice,
       npcFloorProtected,
       maxDownsidePct,
       momentum,
+      orderBookImbalance: micro.obi,
+      spoofTrapDetected: micro.spoofTrapDetected,
+      forecastSell15m,
+      forecastRoi15mPct,
+      volatilityPct: holt.volatilityPct,
+      winProbabilityPct,
+      learnedScoreDelta: posterior.learnedScoreDelta,
       scoreBreakdown: {
         profit: profitScore,
         liquidity: liquidityScore,
@@ -757,7 +866,7 @@ export function predictCraftArbitrageFlips(
   liveItems: Map<string, LiveItemMeta> | undefined,
   options: AiFlipOptions
 ): AiFlipCandidate[] {
-  const weights = RISK_WEIGHTS[options.riskProfile];
+  const weights = getEffectiveWeights(options.riskProfile, options.learningState);
   const minWeekVol =
     options.minWeeklyVolume ??
     (options.riskProfile === 'safe' ? 100_000 : options.riskProfile === 'balanced' ? 40_000 : 10_000);
@@ -845,6 +954,15 @@ export function predictCraftArbitrageFlips(
         : null;
 
     const momentum = computeItemMomentum(output.id, output, options.snapshotHistory);
+    const micro = analyzeOrderBookMicrostructure(output);
+    const sellSeries = extractSellSeries(output.id, sellOfferPrice, options.snapshotHistory);
+    const holt = forecastPriceHolt(sellSeries, 15);
+    const forecastSell15m = holt.forecastPrice > 0 ? holt.forecastPrice : sellOfferPrice;
+    const forecastNetRev15m = npcSellPrice != null && npcSellPrice > bzNetRev ? npcSellPrice : (forecastSell15m - 0.1) * (1 - options.taxRate);
+    const forecastRoi15mPct = buyOrderPrice > 0 ? Math.round(((forecastNetRev15m - buyOrderPrice) / buyOrderPrice) * 1000) / 10 : 0;
+    const itemFamily = getItemFamily(output.id);
+    const posterior = getPosteriorReliability(options.learningState, output.id, itemFamily);
+
     const undercutRisk = computeUndercutRisk(
       output.buyOrders,
       output.sellOrders,
@@ -872,11 +990,14 @@ export function predictCraftArbitrageFlips(
 
     if (isManipulated) aiScore -= 28;
     if (collectionCheck.status === 'LOCKED') aiScore -= 15;
+    aiScore += posterior.learnedScoreDelta;
+    aiScore += Math.round(micro.obi * 4);
+    if (micro.spoofTrapDetected) aiScore -= 20;
     aiScore = clamp(Math.round(aiScore), 0, 100);
 
     let signal: AiSignal = 'AVOID';
-    if (!isManipulated && collectionCheck.status !== 'LOCKED' && aiScore >= 70 && stabilityScore >= 55) signal = 'STRONG_BUY';
-    else if (!isManipulated && collectionCheck.status !== 'LOCKED' && aiScore >= 54) signal = 'BUY';
+    if (!isManipulated && !micro.spoofTrapDetected && collectionCheck.status !== 'LOCKED' && aiScore >= 70 && stabilityScore >= 55) signal = 'STRONG_BUY';
+    else if (!isManipulated && !micro.spoofTrapDetected && collectionCheck.status !== 'LOCKED' && aiScore >= 54) signal = 'BUY';
     else if (aiScore >= 38) signal = 'WATCH';
 
     const reasons: string[] = [
@@ -891,8 +1012,24 @@ export function predictCraftArbitrageFlips(
     if (collectionCheck.status === 'LOCKED' && collectionCheck.reason) {
       warnings.push(collectionCheck.reason);
     }
+    if (micro.spoofTrapDetected) {
+      warnings.push('Phát hiện tường lệnh ảo mỏng ở đầu ra — kiểm tra độ sâu sổ lệnh!');
+    }
     if (isManipulated) warnings.push('Số lệnh nguyên liệu hoặc thành phẩm đang mỏng — kiểm tra giá trước khi gom.');
     if (estBuyFillMin > 30) warnings.push(`Gom đủ ${rule.qty}× nguyên liệu có thể mất ~${estBuyFillMin} phút.`);
+
+    const confidencePct = clamp(Math.round(stabilityScore * 0.5 + liquidityScore * 0.35 + (instantCraftProfit > 0 ? 15 : 8)), 20, 96);
+    const winProbabilityPct = clamp(
+      Math.round(
+        confidencePct * 0.45 +
+          posterior.posteriorWinProb * 100 * 0.4 +
+          (micro.spoofTrapDetected ? -18 : 8) +
+          micro.obi * 5 -
+          Math.min(12, holt.volatilityPct * 1.5)
+      ),
+      12,
+      98
+    );
 
     out.push({
       ...output,
@@ -908,7 +1045,7 @@ export function predictCraftArbitrageFlips(
       isManipulated,
       aiScore,
       signal,
-      confidencePct: clamp(Math.round(stabilityScore * 0.5 + liquidityScore * 0.35 + (instantCraftProfit > 0 ? 15 : 8)), 20, 96),
+      confidencePct,
       demandRatio,
       estBuyFillMin,
       estSellFillMin,
@@ -917,12 +1054,19 @@ export function predictCraftArbitrageFlips(
       reasons: reasons.slice(0, 3),
       warnings: warnings.slice(0, 2),
       strategyType: 'CRAFT_FLIP',
-      itemFamily: getItemFamily(output.id),
+      itemFamily,
       undercutRisk,
       npcSellPrice,
       npcFloorProtected,
       maxDownsidePct,
       momentum,
+      orderBookImbalance: micro.obi,
+      spoofTrapDetected: micro.spoofTrapDetected,
+      forecastSell15m,
+      forecastRoi15mPct,
+      volatilityPct: holt.volatilityPct,
+      winProbabilityPct,
+      learnedScoreDelta: posterior.learnedScoreDelta,
       scoreBreakdown: {
         profit: profitScore,
         liquidity: liquidityScore,
@@ -1118,6 +1262,30 @@ export function buildAiFlipPlan(
   // Conservative daily projection assumes ~5.5 active flip hours / day
   const dailyConservative = Math.round(Math.max(threeHours, totalExpectedHourly * 5.5));
 
+  const pendingSource =
+    allocations.length > 0
+      ? allocations.map((a) => a.item)
+      : rankings.filter((r) => r.signal === 'STRONG_BUY' || r.signal === 'BUY').slice(0, 4);
+  const nowTs = Date.now();
+  const pendingHypotheses: PendingFlipHypothesis[] = pendingSource.map((item) => ({
+    key: `${item.strategyType}:${item.id}`,
+    itemId: item.id,
+    itemFamily: item.itemFamily,
+    entryBuyPrice: item.buyOrderPrice,
+    targetSellPrice: item.sellOfferPrice,
+    predictedSell15m: item.forecastSell15m,
+    taxRate: item.strategyType === 'NPC_FLOOR' ? 0 : options.taxRate,
+    ts: nowTs,
+    features: {
+      profit: clamp(item.scoreBreakdown.profit / 100, 0, 1),
+      liquidity: clamp(item.scoreBreakdown.liquidity / 100, 0, 1),
+      stability: clamp(item.scoreBreakdown.stability / 100, 0, 1),
+      speed: clamp(item.scoreBreakdown.speed / 100, 0, 1),
+      safety: clamp(item.scoreBreakdown.safety / 100, 0, 1),
+      momentum: clamp(0.5 + item.momentum.sellDeltaPct / 20, 0, 1),
+    },
+  }));
+
   return {
     allocations,
     rankings: rankings.slice(0, 20),
@@ -1134,6 +1302,8 @@ export function buildAiFlipPlan(
     trackedSnapshots: options.snapshotHistory?.length ?? 0,
     craftOpportunitiesCount,
     npcSafeCount,
+    brainSummary: summarizeFlipBrain(options.learningState),
+    pendingHypotheses,
     projections: {
       oneCycle,
       oneHour,

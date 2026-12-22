@@ -13,6 +13,12 @@ export interface BazaarProduct {
   sellMovingWeek: number;
   buySummaryCount: number;
   sellSummaryCount: number;
+  topBuyWallQty?: number;
+  topSellWallQty?: number;
+  secondBuyOrder?: number;
+  secondSellOffer?: number;
+  top5BuyDepth?: number;
+  top5SellDepth?: number;
   lastUpdated: number;
 }
 
@@ -126,6 +132,12 @@ export async function fetchBazaar(force = false): Promise<Record<string, BazaarP
       sellMovingWeek: Number(qs.sellMovingWeek || 0),
       buySummaryCount: buySummary.length,
       sellSummaryCount: sellSummary.length,
+      topBuyWallQty: sellSummary.length > 0 ? Number(sellSummary[0].amount || 0) : undefined,
+      topSellWallQty: buySummary.length > 0 ? Number(buySummary[0].amount || 0) : undefined,
+      secondBuyOrder: sellSummary.length > 1 ? Number(sellSummary[1].pricePerUnit || 0) : undefined,
+      secondSellOffer: buySummary.length > 1 ? Number(buySummary[1].pricePerUnit || 0) : undefined,
+      top5BuyDepth: sellSummary.slice(0, 5).reduce((s: number, x: any) => s + Number(x?.amount || 0), 0),
+      top5SellDepth: buySummary.slice(0, 5).reduce((s: number, x: any) => s + Number(x?.amount || 0), 0),
       lastUpdated,
     };
   }

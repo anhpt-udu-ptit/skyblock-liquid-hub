@@ -17,6 +17,8 @@ import {
   ShieldCheck,
   Sparkles,
   Swords,
+  ThumbsDown,
+  ThumbsUp,
   TrendingUp,
 } from 'lucide-react';
 import { formatCoins, type BazaarProduct, type ElectionData, type LiveItemMeta } from '../lib/hypixelApi';
@@ -32,6 +34,14 @@ import {
   type FlipRiskProfile,
   type FlipStrategy,
 } from '../lib/bazaarAiPredictor';
+import {
+  evaluateAndLearnFromMarket,
+  loadFlipLearningState,
+  recordUserFlipFeedback,
+  resetFlipLearningState,
+  saveFlipLearningState,
+  type FlipLearningState,
+} from '../lib/aiSelfLearning';
 import {
   formatCollectionTier,
   levelsFromProfile,
@@ -191,6 +201,10 @@ export function CalculatorsView({
   const [aiMaxSlots, setAiMaxSlots] = useState<number>(3);
   const [aiSearch, setAiSearch] = useState<string>('');
   const [bzSnapshots, setBzSnapshots] = useState<BazaarSnapshotEntry[]>(() => loadBazaarSnapshots());
+  const [flipBrain, setFlipBrain] = useState<FlipLearningState>(() => loadFlipLearningState());
+  const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+  const lastEvaluatedBzTsRef = useRef<number | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
   const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null);
   const copyPlanTimerRef = useRef<number | null>(null);
   const [onlyEligible, setOnlyEligible] = useState<boolean>(true);
@@ -211,8 +225,35 @@ export function CalculatorsView({
   useEffect(() => {
     return () => {
       if (copyPlanTimerRef.current !== null) window.clearTimeout(copyPlanTimerRef.current);
+      if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
     };
   }, []);
+
+  const handleFlipFeedback = (alloc: AiFlipAllocation, outcome: boolean) => {
+    setFlipBrain((prev) => {
+      const next = recordUserFlipFeedback(
+        prev,
+        {
+          id: alloc.item.id,
+          itemFamily: alloc.item.itemFamily,
+          scoreBreakdown: alloc.item.scoreBreakdown,
+          momentumBonusNorm: Math.max(0, Math.min(1, 0.5 + alloc.item.momentum.sellDeltaPct / 20)),
+        },
+        outcome
+      );
+      saveFlipLearningState(next);
+      return next;
+    });
+    const label = outcome
+      ? `AI đã học: ${alloc.item.displayName} (Lãi chuẩn)`
+      : `AI đã học tránh: ${alloc.item.displayName} (Kẹt/Lỗ)`;
+    setFeedbackToast(label);
+    if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedbackToast(null);
+      feedbackTimerRef.current = null;
+    }, 2200);
+  };
   const copyFlipOrder = (alloc: AiFlipAllocation) => {
     const { item } = alloc;
     const text =
@@ -398,9 +439,23 @@ export function CalculatorsView({
         playerLevels,
         strategy: aiStrategy,
         snapshotHistory: bzSnapshots,
+        learningState: flipBrain,
       }),
-    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch, onlyEligible, playerLevels, aiStrategy, bzSnapshots]
+    [bazaar, liveItems, budget, taxRate, aiRiskProfile, aiMaxSlots, election, aiSearch, onlyEligible, playerLevels, aiStrategy, bzSnapshots, flipBrain]
   );
+
+  // Autonomous walk-forward self-evaluation: runs once per new bazaarUpdatedAt
+  useEffect(() => {
+    if (!bazaar || Object.keys(bazaar).length === 0) return;
+    const ts = bazaarUpdatedAt ?? 0;
+    if (ts > 0 && lastEvaluatedBzTsRef.current === ts) return;
+    lastEvaluatedBzTsRef.current = ts > 0 ? ts : Date.now();
+    setFlipBrain((prev) => {
+      const next = evaluateAndLearnFromMarket(bazaar, prev, aiPlan.pendingHypotheses, Date.now());
+      if (next !== prev) saveFlipLearningState(next);
+      return next;
+    });
+  }, [bazaar, bazaarUpdatedAt, aiPlan.pendingHypotheses]);
 
   const renderLevelFilterBar = (filteredCount: number, filteredCollectionCount = 0) => {
     const isAiFlip = subTab === 'ai-flip';
@@ -657,7 +712,7 @@ export function CalculatorsView({
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white flex items-start gap-2">
                       <Brain className="h-5 w-5 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" />
-                      <span>AI Dự Đoán Tối Ưu Bazaar Flipping v2</span>
+                      <span>AI Dự Đoán Tối Ưu Bazaar Flipping v3</span>
                     </h2>
                     {aiPlan.activeMayor && (
                       <LiquidGlassBadge label={`Mayor: ${aiPlan.activeMayor}`} tone="LEGENDARY" />
@@ -684,6 +739,33 @@ export function CalculatorsView({
                   <RefreshCw className={`h-3.5 w-3.5 ${refreshingBz ? 'animate-spin' : ''}`} />
                   <span>Phân tích lại</span>
                 </LiquidGlassButton>
+              </div>
+
+              {/* Online Self-Learning Brain Status Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200/80 bg-violet-50/70 px-3 py-2 text-[11px] dark:border-violet-400/25 dark:bg-violet-500/10">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-violet-900 dark:text-violet-100">
+                  <span className="font-bold">Bộ Não Tự Học AI v3</span>
+                  <span>Thế hệ <strong>#{aiPlan.brainSummary.generation}</strong></span>
+                  <span>Win-rate: <strong>{aiPlan.brainSummary.winRatePct}%</strong></span>
+                  <span>Độ chuẩn dự báo Holt: <strong>{aiPlan.brainSummary.forecastAccuracyPct}%</strong></span>
+                  <span>Ưu tiên đã học: <strong>{aiPlan.brainSummary.dominantFactorLabel}</strong></span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {feedbackToast && (
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                      ✓ {feedbackToast}
+                    </span>
+                  )}
+                  {aiPlan.brainSummary.generation > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setFlipBrain(resetFlipLearningState())}
+                      className="rounded border border-violet-300 bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-violet-800 hover:bg-white dark:border-violet-400/30 dark:bg-black/30 dark:text-violet-200 cursor-pointer"
+                    >
+                      Reset học
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Strategy selector & Market Regime bar */}
@@ -994,6 +1076,26 @@ export function CalculatorsView({
                               <ShieldCheck className="h-3 w-3" /> Sàn NPC
                             </span>
                           )}
+                          <span className="rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-violet-700 dark:border-violet-400/25 dark:bg-violet-500/10 dark:text-violet-200">
+                            Thắng: {item.winProbabilityPct}%
+                          </span>
+                          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200">
+                            15p: {formatCoins(item.forecastSell15m)}
+                          </span>
+                          <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200">
+                            OBI {item.orderBookImbalance >= 0 ? '+' : ''}{Math.round(item.orderBookImbalance * 100)}%
+                          </span>
+                          {item.learnedScoreDelta !== 0 && (
+                            <span
+                              className={`rounded-md border px-1.5 py-0.5 ${
+                                item.learnedScoreDelta > 0
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-300'
+                                  : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-400/25 dark:bg-rose-500/10 dark:text-rose-300'
+                              }`}
+                            >
+                              AI học {item.learnedScoreDelta > 0 ? '+' : ''}{item.learnedScoreDelta}
+                            </span>
+                          )}
                         </div>
 
                         {item.strategyType === 'CRAFT_FLIP' && item.craftRecipe && (
@@ -1113,7 +1215,25 @@ export function CalculatorsView({
                           ))}
                         </div>
 
-                        <div className="mt-auto pt-1 flex justify-end">
+                        <div className="mt-auto pt-1 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleFlipFeedback(alloc, true)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2 py-1 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-300 cursor-pointer"
+                            >
+                              <ThumbsUp className="h-3 w-3" />
+                              <span>Lãi chuẩn</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleFlipFeedback(alloc, false)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/80 px-2 py-1 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-400/25 dark:bg-rose-500/10 dark:text-rose-300 cursor-pointer"
+                            >
+                              <ThumbsDown className="h-3 w-3" />
+                              <span>Kẹt/Lỗ</span>
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={() => copyFlipOrder(alloc)}
@@ -1212,8 +1332,9 @@ export function CalculatorsView({
                           <td className="py-2 px-2 text-center">
                             <LiquidGlassBadge label={badge.label} tone={badge.tone} />
                           </td>
-                          <td className="py-2 px-2 text-right font-mono font-bold text-violet-700 dark:text-violet-300">
-                            {it.aiScore}
+                          <td className="py-2 px-2 text-right font-mono">
+                            <div className="font-bold text-violet-700 dark:text-violet-300">{it.aiScore}</div>
+                            <div className="text-[10px] text-slate-500 dark:text-zinc-400">{it.winProbabilityPct}%</div>
                           </td>
                           <td className="py-2 px-2 text-right font-mono text-sky-700 dark:text-sky-300">
                             {formatCoins(it.buyOrderPrice)}
