@@ -5,6 +5,8 @@ import { SKILL_GUIDES } from '../data/skillsAndStats.ts';
 import { COLLECTION_SPEED_GUIDES, CORE_UPGRADE_GUIDES } from '../data/fastUpgradeGuides.ts';
 import { SKYBLOCK_STATS } from '../data/skyblockStats.ts';
 import { COOKIE_BUFF_PERKS, MAX_BITS_STRATEGIES } from '../data/cookieAndBitsGuide.ts';
+import { MONEY_MAKING_METHODS } from '../data/moneyMakingMethods.ts';
+import { evaluateMoneyMethods, type MoneyPlayerSnapshot } from './moneyMakingEngine.ts';
 import { computePlayerVelocity, type AdvisorLearningState } from './aiSelfLearning.ts';
 
 export type UpgradeFocusGoal = 'balanced' | 'combat_dungeon' | 'money' | 'skyblock_xp';
@@ -84,7 +86,7 @@ export interface AiUpgradeAnalysis {
 
 export interface AdvisorQaMatch {
   id: string;
-  sourceType: 'Đề xuất AI' | 'Skill Guide' | 'Collection' | 'Hệ thống cốt lõi' | 'Chỉ số /stats' | 'Cookie & Bits';
+  sourceType: 'Đề xuất AI' | 'Skill Guide' | 'Collection' | 'Hệ thống cốt lõi' | 'Chỉ số /stats' | 'Cookie & Bits' | 'Kiếm Tiền Theo Hồ Sơ';
   title: string;
   subtitle: string;
   steps: string[];
@@ -830,13 +832,18 @@ export function analyzePlayerUpgrades(
     {
       stepNumber: 1,
       phaseLabel: 'Ngay lập tức (0–15p)',
-      title: state.cookieActive ? 'Kích hoạt AI Autopilot Flipping kiếm vốn nóng' : 'Mở Booster Cookie & khởi động AI Flipping',
+      title:
+        state.focusGoal === 'money'
+          ? 'Mở Cẩm Nang Kiếm Tiền Theo Hồ Sơ (Combo 3 Tầng)'
+          : state.cookieActive
+          ? 'Kích hoạt AI Autopilot Flipping kiếm vốn nóng'
+          : 'Mở Booster Cookie & khởi động AI Flipping',
       detail: state.cookieActive
         ? `Dùng ${fmtCompactCoins(Math.max(50_000, Math.round(state.coins * 0.85)))} coins qua AI Autopilot (kỳ vọng ~${fmtCompactCoins(estFlipHourly)}/h) để vừa treo lệnh vừa đi farm.`
         : 'Ăn Booster Cookie để mở lệnh Bazaar từ xa +25 Skill Wisdom + gom Bits đổi tiền mỗi giờ.',
       estTime: '5–15 phút',
-      targetTab: state.cookieActive ? 'ai-flip' : 'tools',
-      actionLabel: state.cookieActive ? 'Mở AI Autopilot' : 'Xem Cookie & Bits',
+      targetTab: state.focusGoal === 'money' ? 'money-guide' : state.cookieActive ? 'ai-flip' : 'tools',
+      actionLabel: state.focusGoal === 'money' ? 'Mở Kiếm Tiền Theo Hồ Sơ' : state.cookieActive ? 'Mở AI Autopilot' : 'Xem Cookie & Bits',
     },
     {
       stepNumber: 2,
@@ -912,10 +919,30 @@ export function synthesizeDirectAiAnswer(
   const ctx = `Ở trạng thái SB Lv.${state.skyblockLevel}, ${state.magicalPower} MP và ${fmtCompactCoins(state.coins)} coins`;
   const mayorNote = analysis.activeMayor ? ` (Mayor hiện tại: ${analysis.activeMayor})` : '';
 
-  if (/kiem tien|lam giau|ngheo|flip|bazaar/.test(q)) {
+  if (/kiem tien|lam giau|ngheo|flip|bazaar|forge|npc/.test(q)) {
+    const snap: MoneyPlayerSnapshot = {
+      skyblockLevel: state.skyblockLevel,
+      liquidCoins: state.coins,
+      networthCoins: Math.max(state.coins, state.coins * 2),
+      magicalPower: state.magicalPower,
+      catacombsLevel: state.catacombsLevel,
+      hotmLevel: state.hotmLevel,
+      mithrilPowder: state.mithrilPowder,
+      gemstonePowder: state.gemstonePowder,
+      gardenLevel: state.gardenLevel,
+      uniqueMinions: state.uniqueMinions,
+      cookieActive: state.cookieActive,
+      skills: state.skills,
+      slayers: state.slayers,
+    };
+    const moneyEval = evaluateMoneyMethods(snap, { bazaar });
+    const p1 = moneyEval.optimalCombo.primaryActive;
+    const p2 = moneyEval.optimalCombo.secondaryFlipOrSemi;
+    const p1Text = p1 ? `"${p1.method.name}" (~${fmtCompactCoins(p1.personalizedCoinsPerHour)}/h)` : 'AI Autopilot Flipping';
+    const p2Text = p2 ? ` + kết hợp "${p2.method.name}"` : '';
     const cookiePrice = bazaar?.['BOOSTER_COOKIE']?.buyPrice ?? 0;
-    const cookieHint = cookiePrice > 0 ? ` (Cookie hiện tại ~${fmtCompactCoins(cookiePrice)})` : '';
-    return `${ctx}${mayorNote}: ưu tiên vốn ngắn hạn bằng AI Dự Đoán Flip / Craft-Flip BZ${cookieHint}, song song đẩy ${state.hotmLevel < 7 ? 'HOTM 7 & Powder' : 'Garden/Farming'} để có nguồn tiền ổn định 15M–40M+/giờ.`;
+    const cookieHint = cookiePrice > 0 ? ` • Cookie ~${fmtCompactCoins(cookiePrice)}` : '';
+    return `${ctx}${mayorNote}: cách kiếm tiền nhanh nhất hiện phù hợp hồ sơ của bạn là ${p1Text}${p2Text} (tổng ~${fmtCompactCoins(moneyEval.optimalCombo.combinedHourlyActivePlay)}/h${cookieHint}). Mở tab Kinh Tế → Kiếm Tiền Theo Hồ Sơ để xem đủ 24 phương pháp, The Forge & NPC 640×/ngày.`;
   }
   if (/hay chet|trau|giap|mau|ehp/.test(q)) {
     return `${ctx}: độ trâu tính bằng EHP = HP × (1 + Defense/100). Hãy lấy đủ Fairy Souls (${state.fairySouls}/293), nâng Farming/Mining & enchant Growth/Protection V trước khi vào Dungeon cao hơn.`;
@@ -971,6 +998,23 @@ export function answerUpgradeQuestion(
         subtitle: `${r.currentLabel} → ${r.targetLabel} • Ưu tiên ${r.priority}`,
         steps: r.fastestSteps,
         quickJumpTab: r.quickJumpTab,
+      });
+    }
+  }
+
+  for (const m of MONEY_MAKING_METHODS) {
+    const hay = normalizeVi(`${m.name} ${m.shortDesc} ${m.category} ${m.playstyle} ${m.steps.join(' ')} kiem tien coin`);
+    let score = hay.includes(q) ? 12 : 0;
+    for (const t of terms) if (hay.includes(t)) score += rawTerms.includes(t) ? 3 : 1;
+    if (score > 0) {
+      addMatch(score, {
+        id: `money-${m.id}`,
+        sourceType: 'Kiếm Tiền Theo Hồ Sơ',
+        title: m.name,
+        subtitle: `${m.stage} • ${m.category} • ~${fmtCompactCoins(m.baseCoinsPerHourMin)}–${fmtCompactCoins(m.baseCoinsPerHourMax)}/h`,
+        steps: m.steps,
+        quickJumpTab: 'money-guide',
+        wikiTitle: m.wikiTitle,
       });
     }
   }

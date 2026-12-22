@@ -92,6 +92,9 @@ const EncyclopediaView = lazy(() =>
 const MarketView = lazy(() =>
   import('./features/MarketView').then((m) => ({ default: m.MarketView }))
 );
+const MoneyMakingView = lazy(() =>
+  import('./features/MoneyMakingView').then((m) => ({ default: m.MoneyMakingView }))
+);
 const CraftingView = lazy(() =>
   import('./features/CraftingView').then((m) => ({ default: m.CraftingView }))
 );
@@ -674,6 +677,20 @@ export function App() {
         group: 'wiki',
         tab: 'tierlist',
       },
+      {
+        id: 'feature-money-guide',
+        title: 'Kiếm Tiền Theo Hồ Sơ (24 Phương Pháp Meta)',
+        subtitle: 'Combo 3 tầng cá nhân hóa, mục tiêu mua sắm & xếp hạng theo cấp độ thật',
+        group: 'roadmap',
+        tab: 'money-guide',
+      },
+      {
+        id: 'feature-forge-npc-money',
+        title: 'Xưởng Đúc The Forge & Vòng Mua NPC 640×/Ngày',
+        subtitle: 'Tính lãi Forge theo HOTM / Quick Forge và mặt hàng NPC bán Bazaar',
+        group: 'roadmap',
+        tab: 'money-guide',
+      },
     ];
     for (const isl of ISLANDS) {
       list.push({
@@ -949,6 +966,17 @@ export function App() {
                 syncedProfile={syncedProfile}
                 onRefreshProfile={() => refreshSyncedProfile(true)}
                 profileSyncing={profileSyncing}
+                onNavigateTab={navigateTo}
+                onOpenWiki={setWikiTarget}
+              />
+            )}
+            {activeTab === 'economy' && subTabs.economy === 'money-guide' && (
+              <MoneyMakingView
+                bazaar={bazaar}
+                election={election}
+                syncedProfile={syncedProfile}
+                assetMap={assetMap}
+                onRefreshBazaar={() => loadMarketAndElection(true)}
                 onNavigateTab={navigateTo}
                 onOpenWiki={setWikiTarget}
               />

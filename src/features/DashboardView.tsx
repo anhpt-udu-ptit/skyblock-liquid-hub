@@ -156,6 +156,10 @@ export function DashboardView({
                 <Brain className="h-4 w-4" />
                 <span>AI Dự Đoán Flip</span>
               </LiquidGlassButton>
+              <LiquidGlassButton size="sm" variant="secondary" className="!px-3.5 !py-2" onClick={() => onNavigateTab('money-guide')}>
+                <Sparkles className="h-4 w-4 text-emerald-500" />
+                <span>Kiếm Tiền Theo Hồ Sơ</span>
+              </LiquidGlassButton>
               <LiquidGlassButton size="sm" variant="secondary" className="!px-3.5 !py-2" onClick={() => onNavigateTab('ai-advisor')}>
                 <Sparkles className="h-4 w-4" />
                 <span>AI Cố Vấn Nâng Cấp</span>
@@ -240,11 +244,15 @@ export function DashboardView({
         <div className="flex shrink-0 flex-wrap gap-2">
           <LiquidGlassButton size="sm" variant="accent" onClick={() => onNavigateTab('ai-flip')}>
             <Brain className="h-3.5 w-3.5" />
-            <span>Mở AI Flip v3</span>
+            <span>Mở AI Flip v4</span>
+          </LiquidGlassButton>
+          <LiquidGlassButton size="sm" variant="primary" onClick={() => onNavigateTab('money-guide')}>
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Kiếm Tiền Nhanh Nhất</span>
           </LiquidGlassButton>
           <LiquidGlassButton size="sm" variant="secondary" onClick={() => onNavigateTab('ai-advisor')}>
             <Sparkles className="h-3.5 w-3.5" />
-            <span>Cố Vấn AI v3</span>
+            <span>Cố Vấn AI v4</span>
           </LiquidGlassButton>
         </div>
       </LiquidGlassCard>

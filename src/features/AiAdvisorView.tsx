@@ -57,6 +57,7 @@ const FOCUS_GOALS: Array<{ id: UpgradeFocusGoal; label: string }> = [
 ];
 
 const QUICK_PROMPTS = [
+  'Cách kiếm tiền nhanh nhất',
   'Redstone Collection',
   'Tăng MP rẻ',
   'Cày Powder',

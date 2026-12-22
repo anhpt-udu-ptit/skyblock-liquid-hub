@@ -21,6 +21,7 @@ export type NavTarget =
   | 'calculators'
   | 'events'
   | 'ai-flip'
+  | 'money-guide'
   | 'flip';
 
 export interface SubNavItem {
@@ -46,6 +47,7 @@ export const GROUP_SUB_TABS: Partial<Record<MainTabId, SubNavItem[]>> = {
   ],
   economy: [
     { id: 'ai-flip', label: 'AI Dự Đoán Flip' },
+    { id: 'money-guide', label: 'Kiếm Tiền Theo Hồ Sơ' },
     { id: 'flip', label: 'Bazaar Flipper' },
     { id: 'market', label: 'Thị Trường Live' },
   ],
@@ -91,6 +93,7 @@ export function resolveNavTarget(target: NavTarget): { main: MainTabId; sub?: st
     case 'encyclopedia':
       return { main: 'codex', sub: target };
     case 'ai-flip':
+    case 'money-guide':
     case 'flip':
     case 'market':
       return { main: 'economy', sub: target };
@@ -133,6 +136,7 @@ export function parseHashRoute(hash: string): { main: MainTabId; sub?: string } 
     'calculators',
     'events',
     'ai-flip',
+    'money-guide',
     'flip',
   ]);
   if (legacyMap.has(rawMain)) {

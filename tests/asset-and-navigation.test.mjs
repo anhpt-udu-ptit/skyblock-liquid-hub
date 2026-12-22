@@ -40,6 +40,7 @@ test('resolveNavTarget ánh xạ đúng route cũ và 6 nhóm mới', () => {
   assert.deepEqual(resolveNavTarget('tierlist'), { main: 'codex', sub: 'tierlist' });
   assert.deepEqual(resolveNavTarget('encyclopedia'), { main: 'codex', sub: 'encyclopedia' });
   assert.deepEqual(resolveNavTarget('ai-flip'), { main: 'economy', sub: 'ai-flip' });
+  assert.deepEqual(resolveNavTarget('money-guide'), { main: 'economy', sub: 'money-guide' });
   assert.deepEqual(resolveNavTarget('flip'), { main: 'economy', sub: 'flip' });
   assert.deepEqual(resolveNavTarget('market'), { main: 'economy', sub: 'market' });
   assert.deepEqual(resolveNavTarget('calculators'), { main: 'tools' });
@@ -51,6 +52,8 @@ test('formatHashRoute và parseHashRoute hỗ trợ route nhóm/con và route c�
   assert.equal(formatHashRoute('economy', 'ai-flip'), '#economy/ai-flip');
 
   assert.deepEqual(parseHashRoute('#economy/ai-flip'), { main: 'economy', sub: 'ai-flip' });
+  assert.deepEqual(parseHashRoute('#economy/money-guide'), { main: 'economy', sub: 'money-guide' });
+  assert.deepEqual(parseHashRoute('#money-guide'), { main: 'economy', sub: 'money-guide' });
   assert.deepEqual(parseHashRoute('#progression/quests'), { main: 'progression', sub: 'quests' });
   assert.deepEqual(parseHashRoute('#progression/ai-advisor'), { main: 'progression', sub: 'ai-advisor' });
   assert.deepEqual(parseHashRoute('#codex/tierlist'), { main: 'codex', sub: 'tierlist' });
