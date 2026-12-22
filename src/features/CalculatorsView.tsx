@@ -39,6 +39,14 @@ import {
 } from '../lib/itemRequirements';
 import type { NavTarget } from '../lib/navigation';
 import {
+  BITS_SHOP_AH_NOTES,
+  BITS_SHOP_BAZAAR_ITEMS,
+  computeCookieBitsPlan,
+  COOKIE_BUFF_PERKS,
+  FAME_RANKS,
+  MAX_BITS_STRATEGIES,
+} from '../data/cookieAndBitsGuide';
+import {
   ARMOR_REFORGES,
   computeFishingStats,
   DEFAULT_FISHING_CONFIG,
@@ -80,24 +88,6 @@ interface CalculatorsViewProps {
   forcedSubTab?: 'ai-flip' | 'flip';
   onSwitchSubTab?: (tab: 'ai-flip' | 'flip') => void;
 }
-
-const FAME_RANKS = [
-  { value: 1.0, label: 'New Player (1.0x • 4,800 Bits)' },
-  { value: 1.1, label: 'Settler (1.1x • 5,280 Bits)' },
-  { value: 1.2, label: 'Citizen (1.2x • 5,760 Bits)' },
-  { value: 1.3, label: 'Contributor (1.3x • 6,240 Bits)' },
-  { value: 1.4, label: 'Philanthropist (1.4x • 6,720 Bits)' },
-  { value: 1.6, label: 'Patron (1.6x • 7,680 Bits)' },
-  { value: 1.8, label: 'Famous Player (1.8x • 8,640 Bits)' },
-  { value: 2.0, label: 'Ambassador (2.0x • 9,600 Bits)' },
-];
-
-const BITS_SHOP_ITEMS = [
-  { name: 'God Potion', bazaarId: 'GOD_POTION_2', bitsCost: 1500 },
-  { name: 'Kismet Feather', bazaarId: 'KISMET_FEATHER', bitsCost: 1350 },
-  { name: 'Kat Flower', bazaarId: 'KAT_FLOWER', bitsCost: 500 },
-  { name: 'Heat Core', bazaarId: 'HEAT_CORE', bitsCost: 3000 },
-];
 
 const MINION_PRESETS = [
   { id: 'slime', name: 'Slime Minion (Corrupt Soil + Hopper)', actionTimeSec: 12, npcPriceEach: 30, itemsPerHarvest: 2 },
@@ -291,6 +281,9 @@ export function CalculatorsView({
 
   // 2. Cookie ROI
   const [fameMult, setFameMult] = useState<number>(1.0);
+  const [museumBonusPct, setMuseumBonusPct] = useState<number>(0);
+  const [cookieCount, setCookieCount] = useState<number>(1);
+  const [hasBitsTalisman, setHasBitsTalisman] = useState<boolean>(false);
 
   // 3. Minion Planner
   const [minionId, setMinionId] = useState<string>('slime');
@@ -539,18 +532,29 @@ export function CalculatorsView({
     );
   };
 
-  // Cookie ROI
+  // Cookie ROI & Bits Plan
   const cookieProd = bazaar['BOOSTER_COOKIE'];
-  const bitsEarned = Math.round(4800 * fameMult);
   const cookieBuyPrice = cookieProd?.buyPrice ?? 0;
-  const coinsPerBitBreakEven = cookieBuyPrice > 0 ? cookieBuyPrice / bitsEarned : 0;
+  const cookiePlan = computeCookieBitsPlan({
+    cookiePrice: cookieBuyPrice,
+    fameMult,
+    museumBonusPct,
+    cookieCount,
+    hasBitsTalisman,
+  });
 
-  const bitsBreakdown = BITS_SHOP_ITEMS.map((item) => {
+  const bitsBreakdown = BITS_SHOP_BAZAAR_ITEMS.map((item) => {
     const prod = bazaar[item.bazaarId];
     const sellPrice = prod?.sellPrice ?? 0;
     const perBit = sellPrice > 0 ? sellPrice / item.bitsCost : 0;
-    const estTotal = perBit * bitsEarned;
-    return { ...item, sellPrice, perBit, estTotal, net: estTotal - cookieBuyPrice };
+    const estTotal = perBit * cookiePlan.totalBits;
+    return {
+      ...item,
+      sellPrice,
+      perBit,
+      estTotal,
+      net: estTotal - cookiePlan.totalCookieCost,
+    };
   }).sort((a, b) => b.perBit - a.perBit);
 
   const bestBitsItem = bitsBreakdown[0];
@@ -584,7 +588,7 @@ export function CalculatorsView({
   const allTabs: Array<{ id: CalcSubTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
     { id: 'ai-flip', label: 'AI Dự Đoán Flip', icon: Brain },
     { id: 'flip', label: 'Bazaar Flipper', icon: TrendingUp },
-    { id: 'cookie', label: 'Cookie ROI', icon: Cookie },
+    { id: 'cookie', label: 'Cookie & Bits', icon: Cookie },
     { id: 'minion', label: 'Minion Profit', icon: Cpu },
     { id: 'mp', label: 'Magical Power', icon: Sparkles },
     { id: 'damage', label: 'Sát Thương', icon: Swords },
@@ -1543,96 +1547,282 @@ export function CalculatorsView({
       )}
 
       {subTab === 'cookie' && (
-        <LiquidGlassCard className="p-6 space-y-5">
-          <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-400/25 dark:bg-sky-500/10">
-            <div className="flex items-center gap-2 text-sm font-bold text-sky-800 dark:text-sky-200">
-              <HelpCircle className="h-4 w-4" /> Cookie ROI là gì? (Dành cho tài khoản Free)
-            </div>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
-              <strong>ROI</strong> (Return on Investment) là <strong>tỷ lệ hoàn vốn</strong>. Khi bạn bỏ coin trên Bazaar mua 1 <strong>Booster Cookie</strong> để ăn (dùng trong 4 ngày), bạn sẽ nhận được điểm <strong>Bits</strong> theo thời gian. Sau đó bạn mang Bits đến gặp <strong>Elizabeth</strong> (ở Hub) đổi ra vật phẩm như <em>God Potion</em> hoặc <em>Kismet Feather</em> rồi bán ngược lại lấy coin.
-            </p>
-            <ul className="mt-2 space-y-1 text-xs text-slate-700 dark:text-zinc-300">
-              <li>• <strong>Fame Rank:</strong> Cấp càng cao (tăng dần khi bạn tiêu Bits), mỗi Cookie sẽ nhả ra càng nhiều Bits hơn.</li>
-              <li>• <strong>Mốc hòa vốn / 1 Bit:</strong> Giá mỗi Bit bạn cần bán được để thu hồi đủ tiền mua Cookie.</li>
-              <li>• <strong>Lãi/Lỗ ròng:</strong> Số tiền thực sự còn lại (hoặc tốn thêm) sau khi đổi hết Bits ra coin — <em>chưa tính</em> việc bạn được miễn phí buff +25% Skill XP, +15 Magic Find và không bị mất tiền khi chết!</li>
-            </ul>
-          </div>
-
-          <div className="max-w-md">
-            <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-              Chọn Fame Rank hiện tại của bạn
-            </label>
-            <CustomSelect
-              className="mt-1.5"
-              value={fameMult}
-              onChange={setFameMult}
-              options={FAME_RANKS}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
-              <div className="text-xs text-slate-500 dark:text-zinc-400">Giá Booster Cookie (Bazaar)</div>
-              <div className="mt-1 font-mono text-xl font-bold text-slate-900 dark:text-white">
-                {cookieBuyPrice ? `${formatCoins(cookieBuyPrice)} coins` : 'Đang tải...'}
+        <div className="space-y-5">
+          <LiquidGlassCard className="p-5 sm:p-6 space-y-5">
+            <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-400/25 dark:bg-sky-500/10">
+              <div className="flex items-center gap-2 text-sm font-bold text-sky-800 dark:text-sky-200">
+                <HelpCircle className="h-4 w-4 shrink-0" />
+                <span>Cookie ROI &amp; Tối Ưu Bits (Mọi Rank)</span>
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                Nhận được: {bitsEarned.toLocaleString()} Bits
-              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
+                Mỗi <strong>Booster Cookie</strong> cho <strong>4 ngày Cookie Buff</strong> và mở một hồ <strong>Available Bits</strong>. Tăng <strong>Fame Rank</strong> và <strong>Museum Milestone</strong> để nâng trần Bits vĩnh viễn (có cộng bù hồi tố cho mọi Cookie đã ăn), sau đó đổi Bits lấy món Coins/Bit cao nhất trên Bazaar/AH để tự nuôi Cookie không lỗ!
+              </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
-              <div className="text-xs text-slate-500 dark:text-zinc-400">Mốc hòa vốn / 1 Bit</div>
-              <div className="mt-1 font-mono text-xl font-bold text-sky-700 dark:text-sky-300">
-                {formatCoins(coinsPerBitBreakEven)} coins/Bit
+            {/* Controls */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Fame Rank (1.0× → 2.6×)
+                </label>
+                <CustomSelect
+                  className="mt-1.5"
+                  value={fameMult}
+                  onChange={setFameMult}
+                  options={FAME_RANKS}
+                />
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                Tốt nhất hiện tại: {bestBitsItem?.name} (~{formatCoins(bestBitsItem?.perBit)}/Bit)
-              </div>
-            </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
-              <div className="text-xs text-slate-500 dark:text-zinc-400">Lãi/Lỗ ròng khi đổi Bits</div>
-              <div
-                className={`mt-1 font-mono text-xl font-bold ${
-                  netCookieProfit >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
-                }`}
-              >
-                {cookieBuyPrice
-                  ? `${netCookieProfit >= 0 ? '+' : ''}${formatCoins(netCookieProfit)} coins`
-                  : '—'}
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Museum Bits Bonus (%)
+                </label>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={museumBonusPct}
+                  onChange={(e) =>
+                    setMuseumBonusPct(Math.max(0, Math.min(100, Math.floor(Number(e.target.value) || 0))))
+                  }
+                  placeholder="vd: 10"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                />
+                <div className="mt-1 text-[10px] text-slate-500 dark:text-zinc-400">
+                  +1% mỗi bậc Museum Milestone
+                </div>
               </div>
-              <div className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
-                (Chưa tính giá trị Skill XP & Magic Find miễn phí)
-              </div>
-            </div>
-          </div>
 
-          <div>
-            <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-              So sánh vật phẩm đổi Bits lời nhất (Elizabeth Shop)
-            </h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {bitsBreakdown.map((b) => (
-                <div
-                  key={b.bazaarId}
-                  className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 dark:border-white/10 dark:bg-white/[0.03]"
+              <div>
+                <label className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Số bánh Cookie ({cookiePlan.totalBuffDays} ngày buff)
+                </label>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={100}
+                    value={cookieCount}
+                    onChange={(e) =>
+                      setCookieCount(Math.max(1, Math.min(100, Math.floor(Number(e.target.value) || 1))))
+                    }
+                    className="h-11 w-20 rounded-xl border border-slate-200 bg-slate-50 px-2.5 font-mono text-sm text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                  />
+                  {[1, 3, 5, 10].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setCookieCount(n)}
+                      className={`h-11 flex-1 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                        cookieCount === n
+                          ? 'border-sky-500 bg-sky-600 text-white dark:border-sky-400 dark:bg-sky-500/25 dark:text-sky-100'
+                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col justify-between">
+                <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  Tốc độ rút Bits
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHasBitsTalisman((v) => !v)}
+                  className={`mt-1.5 h-11 w-full rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                    hasBitsTalisman
+                      ? 'border-emerald-500 bg-emerald-600 text-white dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300'
+                  }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <WikiAssetIcon assetMap={assetMap} name={b.name} size="xs" rounded="md" />
-                    <span className="font-semibold text-sm text-slate-900 dark:text-white">{b.name}</span>
-                  </div>
-                  <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-zinc-400">
-                    <span>Giá Bits: {b.bitsCost}</span>
-                    <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">
-                      {formatCoins(b.perBit)}/Bit
-                    </span>
-                  </div>
+                  {hasBitsTalisman ? '✓ Đang đeo Bits Talisman (+10%)' : 'Đeo Bits Talisman (+10%)'}
+                </button>
+                <div className="mt-1 text-[10px] text-slate-500 dark:text-zinc-400">
+                  Rút nhanh hơn, không tăng trần Bits
+                </div>
+              </div>
+            </div>
+
+            {/* 4 KPI Cards */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">
+                  Tổng chi phí ({cookieCount} Cookie)
+                </div>
+                <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                  {cookieBuyPrice ? `${formatCoins(cookiePlan.totalCookieCost)}` : 'Đang tải...'}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                  {cookieBuyPrice ? `${formatCoins(cookieBuyPrice)}/bánh` : 'Giá Bazaar live'} • {cookiePlan.totalBuffDays} ngày buff
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Tổng Bits nhận được</div>
+                <div className="mt-1 font-mono text-xl font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                  {cookiePlan.totalBits.toLocaleString('en-US')} Bits
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                  Hệ số <strong>{cookiePlan.effectiveMult}×</strong> • AFK ~{cookiePlan.passiveBitsPer30Min}/30p (~{cookiePlan.estPassiveHoursPerCookie}h/bánh)
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Mốc hòa vốn / 1 Bit</div>
+                <div className="mt-1 font-mono text-xl font-bold tabular-nums text-violet-700 dark:text-violet-300">
+                  {formatCoins(cookiePlan.coinsPerBitBreakEven)}/Bit
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                  Top BZ: {bestBitsItem?.name} (~{formatCoins(bestBitsItem?.perBit)}/Bit)
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/[0.04]">
+                <div className="text-xs text-slate-500 dark:text-zinc-400">Lãi/Lỗ ròng (đổi Top 1 BZ)</div>
+                <div
+                  className={`mt-1 font-mono text-xl font-bold tabular-nums ${
+                    netCookieProfit >= 0
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {cookieBuyPrice && bestBitsItem?.perBit > 0
+                    ? `${netCookieProfit >= 0 ? '+' : ''}${formatCoins(netCookieProfit)}`
+                    : '—'}
+                </div>
+                <div className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                  Chưa tính +25 Wisdom &amp; +15 MF miễn phí
+                </div>
+              </div>
+            </div>
+
+            {/* Live Bazaar Bits Shop comparison */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  So sánh 8 vật phẩm đổi Bits lời nhất trên Bazaar (Giá Live)
+                </h3>
+                <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  Bấm tên vật phẩm để mở Wiki • Nên đặt Sell Offer để tối đa Coins/Bit
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {bitsBreakdown.map((b, idx) => {
+                  const isBest = idx === 0 && b.perBit > 0;
+                  return (
+                    <button
+                      key={b.bazaarId}
+                      type="button"
+                      onClick={() => onOpenWiki({ title: b.name, itemId: b.bazaarId })}
+                      className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
+                        isBest
+                          ? 'border-emerald-400 bg-emerald-50/70 dark:border-emerald-400/40 dark:bg-emerald-500/10'
+                          : 'border-slate-200 bg-slate-50 hover:border-sky-300 dark:border-white/10 dark:bg-white/[0.03]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <WikiAssetIcon assetMap={assetMap} name={b.name} size="xs" rounded="md" />
+                          <span className="truncate font-semibold text-sm text-slate-900 dark:text-white">
+                            {b.name}
+                          </span>
+                        </div>
+                        {isBest && <LiquidGlassBadge label="Lời nhất" tone="F2P" />}
+                      </div>
+                      <div className="mt-2 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
+                        <span>{b.bitsCost.toLocaleString('en-US')} Bits</span>
+                        <span className="font-mono font-bold tabular-nums text-sky-700 dark:text-sky-300">
+                          {b.perBit > 0 ? `${formatCoins(b.perBit)}/Bit` : 'Đang tải...'}
+                        </span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
+                        <span>BZ: {b.sellPrice > 0 ? formatCoins(b.sellPrice) : '—'}</span>
+                        <span className="truncate ml-2">{b.note}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[11px] text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300">
+                <strong>Món bán trên Auction House (/ah, không có trên Bazaar):</strong>{' '}
+                {BITS_SHOP_AH_NOTES.join(' • ')}
+              </div>
+            </div>
+          </LiquidGlassCard>
+
+          {/* Section 1: Max Bits Strategies */}
+          <LiquidGlassCard className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Sparkles className="h-5 w-5 text-amber-500" />
+              <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Cách Nhận Nhiều Bits Nhất Có Thể
+              </h3>
+              <LiquidGlassBadge label="3 Trục Tối Ưu" tone="LEGENDARY" />
+            </div>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {MAX_BITS_STRATEGIES.map((sec) => (
+                <div
+                  key={sec.id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-2.5 dark:border-white/10 dark:bg-white/[0.03]"
+                >
+                  <LiquidGlassBadge label={sec.badge} tone="INFO" />
+                  <h4 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                    {sec.title}
+                  </h4>
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                    {sec.summary}
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-slate-700 dark:text-zinc-200">
+                    {sec.steps.map((step, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="mt-0.5 text-sky-600 dark:text-sky-400">•</span>
+                        <span>
+                          <WikiLinkedText text={step} onOpenWiki={onOpenWiki} />
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               ))}
             </div>
-          </div>
-        </LiquidGlassCard>
+          </LiquidGlassCard>
+
+          {/* Section 2: Exhaust 100% of Cookie Buff */}
+          <LiquidGlassCard className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Cookie className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                Tận Dụng Triệt Để 100% Booster Cookie Buff (4 Ngày)
+              </h3>
+              <LiquidGlassBadge label="8 Quyền Lợi Vàng" tone="F2P" />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {COOKIE_BUFF_PERKS.map((perk) => (
+                <div
+                  key={perk.title}
+                  className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-1.5 dark:border-white/10 dark:bg-white/[0.03]"
+                >
+                  <div className="font-semibold text-sm text-slate-900 dark:text-white">
+                    {perk.title}
+                  </div>
+                  {perk.command && (
+                    <div className="inline-block rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-sky-700 dark:border-sky-400/25 dark:bg-sky-500/15 dark:text-sky-300">
+                      {perk.command}
+                    </div>
+                  )}
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+                    <WikiLinkedText text={perk.howToMaximize} onOpenWiki={onOpenWiki} />
+                  </p>
+                </div>
+              ))}
+            </div>
+          </LiquidGlassCard>
+        </div>
       )}
 
       {subTab === 'minion' && (
