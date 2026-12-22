@@ -41,10 +41,37 @@ interface EventsAndGuidesViewProps {
   assetMap: AssetMap;
   onOpenWiki: (target: WikiDrawerTarget) => void;
   onNavigateTab?: (target: NavTarget) => void;
+  forcedSubTab?: 'events' | 'skills' | 'collections' | 'upgrades';
+  onSwitchSubTab?: (tab: 'events' | 'skills' | 'collections' | 'upgrades') => void;
 }
 
-export function EventsAndGuidesView({ assetMap, onOpenWiki, onNavigateTab }: EventsAndGuidesViewProps) {
-  const [subTab, setSubTab] = useState<'events' | 'skills' | 'collections' | 'upgrades' | 'features'>('events');
+export function EventsAndGuidesView({
+  assetMap,
+  onOpenWiki,
+  onNavigateTab,
+  forcedSubTab,
+  onSwitchSubTab,
+}: EventsAndGuidesViewProps) {
+  const [internalSubTab, setInternalSubTab] = useState<'events' | 'skills' | 'collections' | 'upgrades' | 'features'>('events');
+  const [showFeaturesInUpgrades, setShowFeaturesInUpgrades] = useState(false);
+  const subTab: 'events' | 'skills' | 'collections' | 'upgrades' | 'features' = forcedSubTab
+    ? forcedSubTab === 'upgrades' && showFeaturesInUpgrades
+      ? 'features'
+      : forcedSubTab
+    : internalSubTab;
+  const setSubTab = (next: 'events' | 'skills' | 'collections' | 'upgrades' | 'features') => {
+    if (forcedSubTab && onSwitchSubTab) {
+      if (next === 'features') {
+        setShowFeaturesInUpgrades(true);
+        onSwitchSubTab('upgrades');
+      } else {
+        setShowFeaturesInUpgrades(false);
+        onSwitchSubTab(next);
+      }
+    } else {
+      setInternalSubTab(next);
+    }
+  };
   const [now, setNow] = useState(Date.now());
   const [query, setQuery] = useState('');
   const [eventFilter, setEventFilter] = useState<'ALL' | 'active' | '24h'>('ALL');
@@ -171,60 +198,97 @@ export function EventsAndGuidesView({ assetMap, onOpenWiki, onNavigateTab }: Eve
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
-              Sự Kiện, Cày Nhanh Skills, Collections &amp; Nâng Cấp
+              {forcedSubTab === 'skills'
+                ? 'Cày Nhanh 12 Skills (Tối Ưu Wisdom)'
+                : forcedSubTab === 'collections'
+                ? '20 Collections Cốt Lõi Cần Mở Sớm'
+                : forcedSubTab === 'upgrades'
+                ? 'Hệ Thống Nâng Cấp & Cơ Chế SkyBlock'
+                : 'Lịch Sự Kiện SkyBlock Live'}
             </h1>
             <p className="text-sm text-slate-600 dark:text-zinc-300">
-              Lịch sự kiện real-time, công thức Max Wisdom cho 12 Skills, 20 Collections cốt lõi và 8 hệ thống bắt buộc phải nâng nhanh nhất.
+              {forcedSubTab === 'skills'
+                ? 'Lộ trình từ Early → Late, XP/giờ và danh sách nguồn Wisdom tốt nhất cho từng kỹ năng.'
+                : forcedSubTab === 'collections'
+                ? 'Ưu tiên mở khóa thực chiến, setup Minion khuyên dùng và thời gian hoàn thành.'
+                : forcedSubTab === 'upgrades'
+                ? '8 trụ cột bắt buộc phải nâng nhanh nhất cùng cẩm nang toàn bộ cơ chế quan trọng.'
+                : 'Đếm ngược trực tiếp, tọa độ, đồ cần chuẩn bị và mẹo tối đa phần thưởng từng sự kiện.'}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'events' ? 'primary' : 'secondary'}
-              active={subTab === 'events'}
-              onClick={() => setSubTab('events')}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>Lịch Sự Kiện</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'skills' ? 'primary' : 'secondary'}
-              active={subTab === 'skills'}
-              onClick={() => setSubTab('skills')}
-            >
-              <Award className="h-3.5 w-3.5" />
-              <span>Skills Cấp Tốc</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'collections' ? 'primary' : 'secondary'}
-              active={subTab === 'collections'}
-              onClick={() => setSubTab('collections')}
-            >
-              <Layers className="h-3.5 w-3.5" />
-              <span>Collections Tốc Độ</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'upgrades' ? 'primary' : 'secondary'}
-              active={subTab === 'upgrades'}
-              onClick={() => setSubTab('upgrades')}
-            >
-              <Rocket className="h-3.5 w-3.5" />
-              <span>Nâng Cấp Cấp Tốc</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton
-              size="sm"
-              variant={subTab === 'features' ? 'primary' : 'secondary'}
-              active={subTab === 'features'}
-              onClick={() => setSubTab('features')}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Tính Năng</span>
-            </LiquidGlassButton>
-          </div>
+          {!forcedSubTab && (
+            <div className="flex flex-wrap gap-2">
+              <LiquidGlassButton
+                size="sm"
+                variant={subTab === 'events' ? 'primary' : 'secondary'}
+                active={subTab === 'events'}
+                onClick={() => setSubTab('events')}
+              >
+                <Calendar className="h-3.5 w-3.5" />
+                <span>Lịch Sự Kiện</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant={subTab === 'skills' ? 'primary' : 'secondary'}
+                active={subTab === 'skills'}
+                onClick={() => setSubTab('skills')}
+              >
+                <Award className="h-3.5 w-3.5" />
+                <span>Skills Cấp Tốc</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant={subTab === 'collections' ? 'primary' : 'secondary'}
+                active={subTab === 'collections'}
+                onClick={() => setSubTab('collections')}
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Collections Tốc Độ</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant={subTab === 'upgrades' ? 'primary' : 'secondary'}
+                active={subTab === 'upgrades'}
+                onClick={() => setSubTab('upgrades')}
+              >
+                <Rocket className="h-3.5 w-3.5" />
+                <span>Nâng Cấp Cấp Tốc</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant={subTab === 'features' ? 'primary' : 'secondary'}
+                active={subTab === 'features'}
+                onClick={() => setSubTab('features')}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Tính Năng</span>
+              </LiquidGlassButton>
+            </div>
+          )}
+
+          {forcedSubTab === 'upgrades' && (
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <LiquidGlassButton
+                size="sm"
+                variant={!showFeaturesInUpgrades ? 'primary' : 'secondary'}
+                active={!showFeaturesInUpgrades}
+                onClick={() => setShowFeaturesInUpgrades(false)}
+              >
+                <Rocket className="h-3.5 w-3.5" />
+                <span>8 Trụ Cột Nâng Nhanh</span>
+              </LiquidGlassButton>
+              <LiquidGlassButton
+                size="sm"
+                variant={showFeaturesInUpgrades ? 'primary' : 'secondary'}
+                active={showFeaturesInUpgrades}
+                onClick={() => setShowFeaturesInUpgrades(true)}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Cẩm Nang Cơ Chế</span>
+              </LiquidGlassButton>
+            </div>
+          )}
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">

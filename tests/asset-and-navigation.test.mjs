@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { resolveAssetUrl } from '../src/lib/assetMap.ts';
 import {
   formatHashRoute,
+  GROUP_META,
+  GROUP_SUB_TABS,
   parseHashRoute,
   resolveNavTarget,
 } from '../src/lib/navigation.ts';
@@ -61,4 +63,31 @@ test('formatHashRoute và parseHashRoute hỗ trợ route nhóm/con và route c�
   assert.deepEqual(parseHashRoute('#economy/invalid'), { main: 'economy' });
   assert.deepEqual(parseHashRoute('#market'), { main: 'economy', sub: 'market' });
   assert.deepEqual(parseHashRoute('#unknown-route'), null);
+});
+
+test('các route trực tiếp mới (#world/*, #tools/*) và metadata GROUP_SUB_TABS hợp lệ', () => {
+  assert.deepEqual(resolveNavTarget('skills'), { main: 'world', sub: 'skills' });
+  assert.deepEqual(resolveNavTarget('collections'), { main: 'world', sub: 'collections' });
+  assert.deepEqual(resolveNavTarget('upgrades'), { main: 'world', sub: 'upgrades' });
+  assert.deepEqual(resolveNavTarget('fishing'), { main: 'tools', sub: 'fishing' });
+  assert.deepEqual(resolveNavTarget('cookie'), { main: 'tools', sub: 'cookie' });
+  assert.deepEqual(resolveNavTarget('minion'), { main: 'tools', sub: 'minion' });
+  assert.deepEqual(resolveNavTarget('mp'), { main: 'tools', sub: 'mp' });
+  assert.deepEqual(resolveNavTarget('damage'), { main: 'tools', sub: 'damage' });
+  assert.deepEqual(resolveNavTarget('skillxp'), { main: 'tools', sub: 'skillxp' });
+
+  assert.deepEqual(parseHashRoute('#world/skills'), { main: 'world', sub: 'skills' });
+  assert.deepEqual(parseHashRoute('#world/collections'), { main: 'world', sub: 'collections' });
+  assert.deepEqual(parseHashRoute('#tools/cookie'), { main: 'tools', sub: 'cookie' });
+  assert.deepEqual(parseHashRoute('#cookie'), { main: 'tools', sub: 'cookie' });
+
+  const totalSubs = Object.values(GROUP_SUB_TABS).reduce((acc, arr) => acc + (arr?.length ?? 0), 0);
+  assert.ok(totalSubs >= 21);
+  for (const [group, items] of Object.entries(GROUP_SUB_TABS)) {
+    assert.ok(GROUP_META[group]?.label?.length > 0);
+    for (const item of items) {
+      assert.ok(item.label.trim().length > 0);
+      assert.ok(item.desc.trim().length > 0);
+    }
+  }
 });

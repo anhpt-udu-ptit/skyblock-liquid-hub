@@ -38,6 +38,7 @@ import type { NavTarget } from '../lib/navigation';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
+import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import { WikiLinkedText } from '../components/WikiLinkedText';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -92,6 +93,7 @@ export function MoneyMakingView({
   const [categoryFilter, setCategoryFilter] = useState<'ALL' | MoneyCategory>('ALL');
   const [query, setQuery] = useState<string>('');
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [showStatOverrides, setShowStatOverrides] = useState<boolean>(false);
 
   // Forge controls
   const [quickForgePct, setQuickForgePct] = useState<0 | 15 | 30>(0);
@@ -282,29 +284,50 @@ export function MoneyMakingView({
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 border-t border-slate-200 pt-3 sm:grid-cols-3 lg:grid-cols-7 dark:border-white/10">
-          {[
-            { label: 'Vốn (Purse+Bank)', value: snapshot.liquidCoins, max: 50_000_000_000, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, liquidCoins: v, networthCoins: Math.max(s.networthCoins, v) })); } },
-            { label: 'SB Level', value: snapshot.skyblockLevel, max: 500, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skyblockLevel: v })); } },
-            { label: 'Combat', value: snapshot.skills.combat ?? 0, max: 60, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skills: { ...s.skills, combat: v } })); } },
-            { label: 'HOTM', value: snapshot.hotmLevel, max: 10, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, hotmLevel: v })); } },
-            { label: 'Farming', value: snapshot.skills.farming ?? 0, max: 60, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skills: { ...s.skills, farming: v } })); } },
-            { label: 'Catacombs', value: snapshot.catacombsLevel, max: 50, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, catacombsLevel: v })); } },
-            { label: 'Magical Power', value: snapshot.magicalPower, max: 2000, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, magicalPower: v })); } },
-          ].map((f) => (
-            <label key={f.label} className="block text-[11px] text-slate-600 dark:text-zinc-400">
-              <span className="font-semibold">{f.label}</span>
-              <input
-                type="number"
-                min={0}
-                max={f.max}
-                value={f.value}
-                onChange={(e) => f.onChange(Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0))))}
-                className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
-              />
-            </label>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] dark:border-white/10">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-slate-600 dark:text-zinc-300">
+            <span>Vốn <strong>{formatCoins(snapshot.liquidCoins)}</strong></span>
+            <span>SB <strong>Lv.{snapshot.skyblockLevel}</strong></span>
+            <span>Combat <strong>{snapshot.skills.combat ?? 0}</strong></span>
+            <span>HOTM <strong>{snapshot.hotmLevel}</strong></span>
+            <span>Farming <strong>{snapshot.skills.farming ?? 0}</strong></span>
+            <span>Cata <strong>{snapshot.catacombsLevel}</strong></span>
+            <span>MP <strong>{snapshot.magicalPower}</strong></span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowStatOverrides((v) => !v)}
+            className="font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+          >
+            {showStatOverrides ? 'Ẩn chỉnh chỉ số mô phỏng ▴' : 'Chỉnh chỉ số mô phỏng ▾'}
+          </button>
         </div>
+
+        {showStatOverrides && (
+          <div className="grid grid-cols-2 gap-2.5 border-t border-slate-200 pt-3 sm:grid-cols-3 lg:grid-cols-7 dark:border-white/10">
+            {[
+              { label: 'Vốn (Purse+Bank)', value: snapshot.liquidCoins, max: 50_000_000_000, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, liquidCoins: v, networthCoins: Math.max(s.networthCoins, v) })); } },
+              { label: 'SB Level', value: snapshot.skyblockLevel, max: 500, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skyblockLevel: v })); } },
+              { label: 'Combat', value: snapshot.skills.combat ?? 0, max: 60, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skills: { ...s.skills, combat: v } })); } },
+              { label: 'HOTM', value: snapshot.hotmLevel, max: 10, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, hotmLevel: v })); } },
+              { label: 'Farming', value: snapshot.skills.farming ?? 0, max: 60, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skills: { ...s.skills, farming: v } })); } },
+              { label: 'Catacombs', value: snapshot.catacombsLevel, max: 50, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, catacombsLevel: v })); } },
+              { label: 'Magical Power', value: snapshot.magicalPower, max: 2000, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, magicalPower: v })); } },
+            ].map((f) => (
+              <label key={f.label} className="block text-[11px] text-slate-600 dark:text-zinc-400">
+                <span className="font-semibold">{f.label}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={f.max}
+                  value={f.value}
+                  onChange={(e) => f.onChange(Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0))))}
+                  className="mt-1 h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                />
+              </label>
+            ))}
+          </div>
+        )}
       </LiquidGlassCard>
 
       {/* 2. Optimal 3-Layer Combo Plan */}
@@ -536,19 +559,29 @@ export function MoneyMakingView({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Tìm kiếm: Rift, Gemstone, Kuudra, Minion, Slime..."
-                  className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                />
+              </div>
+              <div className="w-48">
+                <CustomSelect
+                  value={categoryFilter}
+                  onChange={(v) => setCategoryFilter(v as 'ALL' | MoneyCategory)}
+                  options={CATEGORY_FILTERS.map((cat) => ({
+                    value: cat,
+                    label: cat === 'ALL' ? 'Mọi nhóm danh mục' : cat,
+                  }))}
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setOnlyReady((v) => !v)}
-                className={`h-10 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
+                className={`h-11 rounded-xl border px-3 text-xs font-semibold cursor-pointer ${
                   onlyReady
                     ? 'border-emerald-500 bg-emerald-600 text-white'
                     : 'border-slate-200 bg-white text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-zinc-200'
                 }`}
               >
-                {onlyReady ? '✓ Chỉ hiện việc làm được ngay' : 'Chỉ hiện việc làm được ngay'}
+                {onlyReady ? '✓ Việc làm được ngay' : 'Chỉ việc làm ngay'}
               </button>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -564,21 +597,6 @@ export function MoneyMakingView({
                   }`}
                 >
                   {f.label}
-                </button>
-              ))}
-              <span className="mx-1 self-center text-slate-300 dark:text-white/15">|</span>
-              {CATEGORY_FILTERS.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat)}
-                  className={`rounded-lg border px-2 py-1 text-[11px] font-medium cursor-pointer ${
-                    categoryFilter === cat
-                      ? 'border-violet-500 bg-violet-600 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-300'
-                  }`}
-                >
-                  {cat === 'ALL' ? 'Mọi nhóm' : cat}
                 </button>
               ))}
             </div>

@@ -7,6 +7,7 @@ import { SectionSubNav } from './components/SectionSubNav';
 import {
   DEFAULT_SUB_TAB,
   formatHashRoute,
+  GROUP_META,
   GROUP_SUB_TABS,
   parseHashRoute,
   resolveNavTarget,
@@ -670,27 +671,16 @@ export function App() {
 
   const searchEntries = useMemo<SearchableEntry[]>(() => {
     const list: SearchableEntry[] = [
-      {
-        id: 'feature-tierlist',
-        title: 'Bảng Xếp Hạng Tier S+++ → F',
-        subtitle: 'Vũ khí, giáp, trang bị, pet, mũi tên, công cụ & orb',
-        group: 'wiki',
-        tab: 'tierlist',
-      },
-      {
-        id: 'feature-money-guide',
-        title: 'Kiếm Tiền Theo Hồ Sơ (24 Phương Pháp Meta)',
-        subtitle: 'Combo 3 tầng cá nhân hóa, mục tiêu mua sắm & xếp hạng theo cấp độ thật',
-        group: 'roadmap',
-        tab: 'money-guide',
-      },
-      {
-        id: 'feature-forge-npc-money',
-        title: 'Xưởng Đúc The Forge & Vòng Mua NPC 640×/Ngày',
-        subtitle: 'Tính lãi Forge theo HOTM / Quick Forge và mặt hàng NPC bán Bazaar',
-        group: 'roadmap',
-        tab: 'money-guide',
-      },
+      { id: 'feature-money-guide', title: 'Kiếm Tiền Theo Hồ Sơ (24 Phương Pháp)', subtitle: 'Combo 3 tầng, The Forge Live, NPC 640×/ngày & máy tính mục tiêu', group: 'feature', tab: 'money-guide' },
+      { id: 'feature-ai-flip', title: 'AI Dự Đoán Flip (Autopilot v4)', subtitle: 'Ensemble 3/3, Craft 2 tầng & theo dõi PnL tự học', group: 'feature', tab: 'ai-flip' },
+      { id: 'feature-ai-advisor', title: 'AI Cố Vấn Nâng Cấp v4', subtitle: 'Phân tích nút cổ chai, tự phát hiện cột mốc & hỏi đáp tiếng Việt', group: 'feature', tab: 'ai-advisor' },
+      { id: 'feature-tierlist', title: 'Bảng Xếp Hạng Tier S+++ → F', subtitle: 'Vũ khí, giáp, trang bị, pet, mũi tên, công cụ & orb', group: 'feature', tab: 'tierlist' },
+      { id: 'feature-profile', title: 'Hồ Sơ IGN & Bảng 50 Chỉ Số /stats', subtitle: 'Đồng bộ siêu realtime 15s, Active Pet & lịch sử biến động', group: 'feature', tab: 'profile' },
+      { id: 'feature-skills', title: 'Cày Nhanh 12 Skills (Max Wisdom)', subtitle: 'Lộ trình Early → Late & nguồn buff XP cho từng Skill', group: 'feature', tab: 'skills' },
+      { id: 'feature-collections', title: '20 Collections Cốt Lõi', subtitle: 'Thứ tự ưu tiên mở khóa, setup Minion & farm tốc độ', group: 'feature', tab: 'collections' },
+      { id: 'feature-cookie', title: 'Tối Ưu Booster Cookie & Bits', subtitle: 'Fame Rank 1.0× → 2.6×, Museum bonus & Bits Shop live', group: 'feature', tab: 'cookie' },
+      { id: 'feature-fishing', title: 'Tối Ưu Câu Cá (Fishing Meta)', subtitle: 'Cap Fishing Speed 300/350, SCC 100%, Pet & Mồi câu', group: 'feature', tab: 'fishing' },
+      { id: 'feature-minion', title: 'Máy Tính Lãi Minion 24/7', subtitle: 'Slime, Snow, Clay, Redstone + Diamond Spreading', group: 'feature', tab: 'minion' },
     ];
     for (const isl of ISLANDS) {
       list.push({
@@ -781,6 +771,7 @@ export function App() {
 
       <LiquidGlassNavbar
         activeTab={activeTab}
+        activeSubTab={subTabs[activeTab]}
         onSelectTab={navigateTo}
         onOpenSearch={() => setSearchOpen(true)}
         apiOnline={apiOnline}
@@ -824,6 +815,26 @@ export function App() {
             items={GROUP_SUB_TABS[activeTab]!}
             activeId={subTabs[activeTab]}
             onSelect={(sub) => selectSubTab(activeTab, sub)}
+            groupLabel={GROUP_META[activeTab].label}
+            onBackHome={() => navigateTo('dashboard')}
+            contextSlot={
+              (election?.mayorName || syncedProfile) ? (
+                <div className="hidden sm:flex items-center gap-1.5 text-[11px]">
+                  {election?.mayorName && (
+                    <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
+                      Mayor: {election.mayorName}
+                    </span>
+                  )}
+                  {syncedProfile && (
+                    <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono font-semibold text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+                      {(syncedProfile.purse + syncedProfile.bankBalance) >= 1_000_000_000
+                        ? `${((syncedProfile.purse + syncedProfile.bankBalance) / 1_000_000_000).toFixed(2)}B`
+                        : `${((syncedProfile.purse + syncedProfile.bankBalance) / 1_000_000).toFixed(1)}M`}c
+                    </span>
+                  )}
+                </div>
+              ) : undefined
+            }
           />
         )}
         <ErrorBoundary key={`${activeTab}:${subTabs[activeTab]}`}>
@@ -915,9 +926,15 @@ export function App() {
                 onOpenWiki={setWikiTarget}
               />
             )}
-            {activeTab === 'world' && subTabs.world === 'events' && (
+            {activeTab === 'world' && subTabs.world !== 'map' && (
               <EventsAndGuidesView
                 assetMap={assetMap}
+                forcedSubTab={
+                  subTabs.world === 'skills' || subTabs.world === 'collections' || subTabs.world === 'upgrades'
+                    ? subTabs.world
+                    : 'events'
+                }
+                onSwitchSubTab={(sub) => selectSubTab('world', sub)}
                 onOpenWiki={setWikiTarget}
                 onNavigateTab={navigateTo}
               />
@@ -995,6 +1012,16 @@ export function App() {
             {activeTab === 'tools' && (
               <CalculatorsView
                 mode="tools"
+                forcedSubTab={
+                  subTabs.tools === 'cookie' ||
+                  subTabs.tools === 'minion' ||
+                  subTabs.tools === 'mp' ||
+                  subTabs.tools === 'damage' ||
+                  subTabs.tools === 'skillxp'
+                    ? subTabs.tools
+                    : 'fishing'
+                }
+                onSwitchSubTab={(sub) => selectSubTab('tools', sub)}
                 bazaar={bazaar}
                 bazaarUpdatedAt={bazaarUpdatedAt}
                 liveItems={liveItems}

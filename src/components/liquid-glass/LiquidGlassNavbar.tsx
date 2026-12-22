@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  ChevronDown,
   Compass,
   LayoutDashboard,
   Loader2,
@@ -24,7 +25,7 @@ import type {
   SyncedPlayerProfile,
 } from '../../lib/playerApi';
 import { formatCoins } from '../../lib/hypixelApi';
-import type { MainTabId, NavTarget } from '../../lib/navigation';
+import { GROUP_META, GROUP_SUB_TABS, type MainTabId, type NavTarget } from '../../lib/navigation';
 
 export type TabId = NavTarget;
 
@@ -36,18 +37,19 @@ interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', label: 'Tổng Quan', shortLabel: 'Home', icon: LayoutDashboard },
-  { id: 'progression', label: 'Lộ Trình', shortLabel: 'Lộ Trình', icon: Compass },
-  { id: 'world', label: 'Thế Giới', shortLabel: 'Thế Giới', icon: Map },
-  { id: 'codex', label: 'Wiki & Chế Tạo', shortLabel: 'Wiki', icon: BookOpen },
-  { id: 'economy', label: 'Kinh Tế', shortLabel: 'Kinh Tế', icon: TrendingUp },
-  { id: 'tools', label: 'Công Cụ', shortLabel: 'Công Cụ', icon: Wrench },
+  { id: 'dashboard', label: GROUP_META.dashboard.label, shortLabel: GROUP_META.dashboard.shortLabel, icon: LayoutDashboard },
+  { id: 'progression', label: GROUP_META.progression.label, shortLabel: GROUP_META.progression.shortLabel, icon: Compass },
+  { id: 'economy', label: GROUP_META.economy.label, shortLabel: GROUP_META.economy.shortLabel, icon: TrendingUp },
+  { id: 'codex', label: GROUP_META.codex.label, shortLabel: GROUP_META.codex.shortLabel, icon: BookOpen },
+  { id: 'world', label: GROUP_META.world.label, shortLabel: GROUP_META.world.shortLabel, icon: Map },
+  { id: 'tools', label: GROUP_META.tools.label, shortLabel: GROUP_META.tools.shortLabel, icon: Wrench },
 ];
 
 type AutoSyncInterval = 0 | 15 | 30 | 60 | 120;
 
 interface LiquidGlassNavbarProps {
   activeTab: MainTabId;
+  activeSubTab?: string;
   onSelectTab: (tab: NavTarget) => void;
   onOpenSearch: () => void;
   apiOnline: boolean | null;
@@ -69,8 +71,15 @@ interface LiquidGlassNavbarProps {
   onDisconnect?: () => void;
 }
 
+const BADGE_STYLE: Record<string, string> = {
+  AI: 'bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-200',
+  Hot: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200',
+  Live: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200',
+};
+
 export function LiquidGlassNavbar({
   activeTab,
+  activeSubTab,
   onSelectTab,
   onOpenSearch,
   apiOnline,
@@ -93,10 +102,12 @@ export function LiquidGlassNavbar({
 }: LiquidGlassNavbarProps) {
   const rankCfg = RANK_CONFIGS[selectedRank];
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [hoveredGroup, setHoveredGroup] = useState<MainTabId | null>(null);
   const [quickInput, setQuickInput] = useState('');
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const closeHoverTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!popoverOpen) return;
@@ -115,6 +126,28 @@ export function LiquidGlassNavbar({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [popoverOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (closeHoverTimerRef.current !== null) window.clearTimeout(closeHoverTimerRef.current);
+    };
+  }, []);
+
+  const openGroupMenu = (id: MainTabId) => {
+    if (closeHoverTimerRef.current !== null) {
+      window.clearTimeout(closeHoverTimerRef.current);
+      closeHoverTimerRef.current = null;
+    }
+    setHoveredGroup(id);
+  };
+
+  const scheduleCloseGroupMenu = () => {
+    if (closeHoverTimerRef.current !== null) window.clearTimeout(closeHoverTimerRef.current);
+    closeHoverTimerRef.current = window.setTimeout(() => {
+      setHoveredGroup(null);
+      closeHoverTimerRef.current = null;
+    }, 120);
+  };
 
   const cycleRank = () => {
     const idx = RANK_LIST.findIndex((r) => r.id === selectedRank);
@@ -143,7 +176,7 @@ export function LiquidGlassNavbar({
   return (
     <>
       <header className="sticky top-0 z-40 px-3 pt-2.5 sm:px-5 lg:px-6">
-        <div className="liquid-glass-surface mx-auto flex w-full max-w-[1920px] items-center justify-between gap-3 rounded-2xl px-3 py-2">
+        <div className="liquid-glass-surface mx-auto flex w-full max-w-[1920px] items-center justify-between gap-2.5 rounded-2xl px-3 py-2">
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
@@ -186,24 +219,91 @@ export function LiquidGlassNavbar({
             </div>
           </div>
 
-          <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Điều hướng chính" className="hidden items-center gap-0.5 lg:flex">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
+              const subItems = GROUP_SUB_TABS[item.id];
+              const menuOpen = hoveredGroup === item.id && Boolean(subItems?.length);
               return (
-                <LiquidGlassButton
+                <div
                   key={item.id}
-                  type="button"
-                  size="sm"
-                  variant={active ? 'primary' : 'ghost'}
-                  active={active}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => onSelectTab(item.id)}
-                  className="shrink-0 whitespace-nowrap !px-3 !py-2 text-xs"
+                  className="relative"
+                  onMouseEnter={() => subItems && openGroupMenu(item.id)}
+                  onMouseLeave={() => subItems && scheduleCloseGroupMenu()}
                 >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{item.label}</span>
-                </LiquidGlassButton>
+                  <LiquidGlassButton
+                    type="button"
+                    size="sm"
+                    variant={active ? 'primary' : 'ghost'}
+                    active={active}
+                    aria-current={active ? 'page' : undefined}
+                    aria-haspopup={subItems ? 'menu' : undefined}
+                    aria-expanded={subItems ? menuOpen : undefined}
+                    onClick={() => {
+                      setHoveredGroup(null);
+                      onSelectTab(item.id);
+                    }}
+                    onFocus={() => subItems && openGroupMenu(item.id)}
+                    className="shrink-0 whitespace-nowrap !px-2.5 xl:!px-3 !py-2 text-xs"
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden xl:inline">{item.label}</span>
+                    <span className="xl:hidden">{item.shortLabel}</span>
+                    {subItems && (
+                      <ChevronDown className={`h-3 w-3 opacity-60 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+                    )}
+                  </LiquidGlassButton>
+
+                  {menuOpen && subItems && (
+                    <div
+                      role="menu"
+                      aria-label={`Danh mục con ${item.label}`}
+                      className="absolute left-0 top-full z-50 pt-2"
+                    >
+                      <div className="w-72 rounded-2xl border border-slate-200 bg-white/95 p-1.5 shadow-xl backdrop-blur-xl dark:border-white/15 dark:bg-[#121826]/95">
+                        <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                          {item.label}
+                        </div>
+                        {subItems.map((sub) => {
+                          const isCurrent = active && activeSubTab === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setHoveredGroup(null);
+                                onSelectTab(sub.id as NavTarget);
+                              }}
+                              className={`flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                                isCurrent
+                                  ? 'bg-sky-50 text-sky-900 dark:bg-sky-500/20 dark:text-sky-100'
+                                  : 'text-slate-800 hover:bg-slate-100/90 dark:text-zinc-100 dark:hover:bg-white/[0.07]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold">{sub.label}</span>
+                                {sub.badge && (
+                                  <span
+                                    className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold ${
+                                      BADGE_STYLE[sub.badge] || 'bg-slate-100 text-slate-700'
+                                    }`}
+                                  >
+                                    {sub.badge}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] leading-snug text-slate-500 dark:text-zinc-400">
+                                {sub.desc}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </nav>
@@ -215,7 +315,7 @@ export function LiquidGlassNavbar({
                 onClick={() => setPopoverOpen((prev) => !prev)}
                 aria-expanded={popoverOpen}
                 aria-haspopup="dialog"
-                className="flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 cursor-pointer"
+                className="flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-zinc-200 cursor-pointer"
                 title={
                   syncedProfile
                     ? `${syncedProfile.username} • ${
@@ -261,7 +361,7 @@ export function LiquidGlassNavbar({
                 <div
                   role="dialog"
                   aria-label="Đồng bộ nhanh tài khoản SkyBlock"
-                  className="fixed right-3 top-14 z-50 w-[min(92vw,22rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 shadow-xl backdrop-blur-xl sm:absolute sm:right-0 sm:top-10 dark:border-white/15 dark:bg-zinc-900/95 space-y-3"
+                  className="fixed right-3 top-14 z-50 w-[min(92vw,22rem)] rounded-2xl border border-slate-200 bg-white/95 p-3.5 shadow-xl backdrop-blur-xl sm:absolute sm:right-0 sm:top-10 dark:border-white/15 dark:bg-[#121826]/95 space-y-3"
                 >
                   <form
                     onSubmit={(e) => {
@@ -439,16 +539,19 @@ export function LiquidGlassNavbar({
               variant="secondary"
               onClick={onOpenSearch}
               aria-label="Tìm kiếm nhanh"
-              title="Tìm kiếm nhanh (Ctrl+K)"
+              title="Tìm kiếm nhanh & lối tắt (Ctrl+K)"
               className="h-8"
             >
               <Search className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" />
+              <span className="hidden text-[11px] font-normal text-slate-500 dark:text-zinc-400 2xl:inline">
+                Tìm nhanh...
+              </span>
               <kbd className="hidden rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-black/40 dark:text-zinc-300 xl:inline">
                 Ctrl K
               </kbd>
             </LiquidGlassButton>
 
-            <div className="hidden xl:flex h-8 items-center rounded-xl border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.06] p-0.5 text-[11px] font-mono">
+            <div className="hidden 2xl:flex h-8 items-center rounded-xl border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.06] p-0.5 text-[11px] font-mono">
               <button
                 type="button"
                 onClick={() => onChangeUiScale(Math.max(85, uiScale - 5))}
@@ -494,7 +597,7 @@ export function LiquidGlassNavbar({
         </div>
       </header>
 
-      {/* Mobile & Tablet Bottom Glass Dock — 6 groups fit without scrolling */}
+      {/* Mobile & Tablet Bottom Glass Dock */}
       <nav aria-label="Điều hướng di động" className="fixed inset-x-2 bottom-2.5 z-40 lg:hidden">
         <div className="liquid-glass-surface grid grid-cols-6 gap-1 rounded-2xl p-1.5">
           {NAV_ITEMS.map((item) => {
@@ -506,7 +609,7 @@ export function LiquidGlassNavbar({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectTab(item.id)}
-                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                className={`flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1.5 text-[10px] font-semibold transition-colors cursor-pointer ${
                   active
                     ? 'bg-sky-600 text-white shadow-xs dark:bg-sky-500/25 dark:text-sky-200'
                     : 'text-slate-600 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white'

@@ -103,8 +103,8 @@ interface CalculatorsViewProps {
   onNavigateTab?: (tab: NavTarget) => void;
   onOpenWiki: (target: WikiDrawerTarget) => void;
   mode?: 'economy' | 'tools' | 'all';
-  forcedSubTab?: 'ai-flip' | 'flip';
-  onSwitchSubTab?: (tab: 'ai-flip' | 'flip') => void;
+  forcedSubTab?: CalcSubTab;
+  onSwitchSubTab?: (tab: CalcSubTab) => void;
 }
 
 const MINION_PRESETS = [
@@ -196,9 +196,9 @@ export function CalculatorsView({
     return 'flip';
   });
   const subTab: CalcSubTab =
-    mode === 'economy' && forcedSubTab ? forcedSubTab : internalSubTab;
+    forcedSubTab && (mode === 'economy' || mode === 'tools') ? forcedSubTab : internalSubTab;
   const setSubTab = (next: CalcSubTab) => {
-    if (mode === 'economy' && (next === 'ai-flip' || next === 'flip') && onSwitchSubTab) {
+    if (onSwitchSubTab && (mode === 'economy' || mode === 'tools')) {
       onSwitchSubTab(next);
     } else {
       setInternalSubTab(next);
@@ -306,6 +306,7 @@ export function CalculatorsView({
   const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null);
   const copyPlanTimerRef = useRef<number | null>(null);
   const [onlyEligible, setOnlyEligible] = useState<boolean>(true);
+  const [showManualLevels, setShowManualLevels] = useState<boolean>(false);
   const [playerLevels, setPlayerLevels] = useState<PlayerLevels>(() =>
     levelsFromProfile(syncedProfile)
   );
@@ -682,32 +683,54 @@ export function CalculatorsView({
         )}
 
         {onlyEligible && (
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
-            {[
-              { key: 'catacombs' as const, label: 'Catacombs', max: 50 },
-              { key: 'combat' as const, label: 'Combat', max: 60 },
-              { key: 'hotm' as const, label: 'HOTM', max: 10 },
-              { key: 'mining' as const, label: 'Mining', max: 60 },
-              { key: 'farming' as const, label: 'Farming', max: 60 },
-              { key: 'garden' as const, label: 'Garden', max: 15 },
-              { key: 'fishing' as const, label: 'Fishing', max: 50 },
-            ].map((f) => (
-              <label key={f.key} className="block text-[11px] text-slate-600 dark:text-zinc-400">
-                <span className="font-semibold">{f.label}</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={f.max}
-                  value={playerLevels[f.key]}
-                  onChange={(e) => {
-                    const val = Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0)));
-                    setPlayerLevels((prev) => ({ ...prev, [f.key]: val }));
-                  }}
-                  className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
-                />
-              </label>
-            ))}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-zinc-300">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono">
+                <span>Cata <strong>{playerLevels.catacombs}</strong></span>
+                <span>Combat <strong>{playerLevels.combat}</strong></span>
+                <span>HOTM <strong>{playerLevels.hotm}</strong></span>
+                <span>Mining <strong>{playerLevels.mining}</strong></span>
+                <span>Farming <strong>{playerLevels.farming}</strong></span>
+                <span>Garden <strong>{playerLevels.garden}</strong></span>
+                <span>Fishing <strong>{playerLevels.fishing}</strong></span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowManualLevels((v) => !v)}
+                className="font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+              >
+                {showManualLevels ? 'Ẩn chỉnh tay cấp độ ▴' : 'Chỉnh tay cấp độ ▾'}
+              </button>
+            </div>
+            {showManualLevels && (
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-7">
+                {[
+                  { key: 'catacombs' as const, label: 'Catacombs', max: 50 },
+                  { key: 'combat' as const, label: 'Combat', max: 60 },
+                  { key: 'hotm' as const, label: 'HOTM', max: 10 },
+                  { key: 'mining' as const, label: 'Mining', max: 60 },
+                  { key: 'farming' as const, label: 'Farming', max: 60 },
+                  { key: 'garden' as const, label: 'Garden', max: 15 },
+                  { key: 'fishing' as const, label: 'Fishing', max: 50 },
+                ].map((f) => (
+                  <label key={f.key} className="block text-[11px] text-slate-600 dark:text-zinc-400">
+                    <span className="font-semibold">{f.label}</span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={f.max}
+                      value={playerLevels[f.key]}
+                      onChange={(e) => {
+                        const val = Math.max(0, Math.min(f.max, Math.floor(Number(e.target.value) || 0)));
+                        setPlayerLevels((prev) => ({ ...prev, [f.key]: val }));
+                      }}
+                      className="mt-1 h-8 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 font-mono text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/40 dark:text-white"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -786,7 +809,7 @@ export function CalculatorsView({
 
   return (
     <div className="space-y-5">
-      {mode !== 'economy' && (
+      {mode !== 'economy' && !(mode === 'tools' && forcedSubTab) && (
         <LiquidGlassCard variant="elevated" className="p-5">
           <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
             <div>

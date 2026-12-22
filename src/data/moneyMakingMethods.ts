@@ -358,7 +358,7 @@ export const MONEY_MAKING_METHODS: MoneyMakingMethod[] = [
       'Đợi offline và thu tiền định kỳ — đặc biệt canh thời điểm Mayor Derpy đăng quang để thu double!',
     ],
     proTips: ['Dùng công cụ Tính Minion trong tab Công Cụ để ước tính chính xác số ngày hoàn vốn dàn Minion.'],
-    linkedToolTab: 'tools',
+    linkedToolTab: 'minion',
     wikiTitle: 'Slime Minion',
   },
   {
@@ -383,7 +383,7 @@ export const MONEY_MAKING_METHODS: MoneyMakingMethod[] = [
       'Lấy thêm Bits Talisman và tăng Fame Rank bằng cách góp tiền/đồ ở Elizabeth.',
     ],
     proTips: ['Không vứt Bits cho các món lỗ — chỉ đổi top 1–2 vật phẩm có tỷ giá coin/bit cao nhất.'],
-    linkedToolTab: 'tools',
+    linkedToolTab: 'cookie',
     wikiTitle: 'Booster Cookie',
   },
   {
@@ -571,7 +571,7 @@ export const MONEY_MAKING_METHODS: MoneyMakingMethod[] = [
       'Dùng Hyperion/Fire Veil giết nhanh Thunder & Lord Jawbus để tránh mất drop.',
     ],
     proTips: ['Tận dụng tuần Mayor Marina (Fishing Festival) để thu nhập bùng nổ và dễ đạt Fishing 50.'],
-    linkedToolTab: 'tools',
+    linkedToolTab: 'fishing',
     wikiTitle: 'Lava Fishing',
   },
   {
