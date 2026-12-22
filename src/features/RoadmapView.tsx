@@ -58,6 +58,7 @@ export function RoadmapView({
 }: RoadmapViewProps) {
   const [rankFilter, setRankFilter] = useState<'ALL' | 'F2P' | 'CURRENT_RANK'>('ALL');
   const [hideCompleted, setHideCompleted] = useState(false);
+  const [showTools, setShowTools] = useState(false);
   const rankCfg = RANK_CONFIGS[selectedRank];
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [query, setQuery] = useState('');
@@ -279,6 +280,26 @@ export function RoadmapView({
                 <span>Tự đánh dấu theo Profile</span>
               </LiquidGlassButton>
             )}
+            <LiquidGlassButton
+              size="sm"
+              variant={hideCompleted ? 'primary' : 'secondary'}
+              active={hideCompleted}
+              onClick={() => setHideCompleted((v) => !v)}
+            >
+              <span>Ẩn đã xong</span>
+            </LiquidGlassButton>
+            <LiquidGlassButton
+              size="sm"
+              variant={showTools ? 'primary' : 'ghost'}
+              onClick={() => setShowTools((v) => !v)}
+            >
+              <span>Tùy chọn {showTools ? '▴' : '▾'}</span>
+            </LiquidGlassButton>
+          </div>
+        </div>
+
+        {showTools && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3 dark:border-white/10">
             <div className="min-w-[165px]">
               <CustomSelect
                 value={rankFilter}
@@ -290,24 +311,16 @@ export function RoadmapView({
                 ]}
               />
             </div>
-            <LiquidGlassButton
-              size="sm"
-              variant={hideCompleted ? 'primary' : 'secondary'}
-              active={hideCompleted}
-              onClick={() => setHideCompleted((v) => !v)}
-            >
-              <span>Ẩn đã xong</span>
-            </LiquidGlassButton>
-            <LiquidGlassButton size="sm" variant="ghost" onClick={handleExport}>
+            <LiquidGlassButton size="sm" variant="secondary" onClick={handleExport}>
               <Download className="h-3.5 w-3.5" />
               <span>Xuất JSON</span>
             </LiquidGlassButton>
-            <LiquidGlassButton size="sm" variant="ghost" onClick={handleImport}>
+            <LiquidGlassButton size="sm" variant="secondary" onClick={handleImport}>
               <span>Nhập JSON</span>
             </LiquidGlassButton>
             <LiquidGlassButton
               size="sm"
-              variant="ghost"
+              variant="secondary"
               onClick={() => {
                 onResetProgress();
                 setCompletedSubIds(new Set());
@@ -316,9 +329,10 @@ export function RoadmapView({
               aria-label="Đặt lại tiến độ Roadmap"
             >
               <RotateCcw className="h-3.5 w-3.5" />
+              <span>Đặt lại</span>
             </LiquidGlassButton>
           </div>
-        </div>
+        )}
 
         {importNotice && (
           <div

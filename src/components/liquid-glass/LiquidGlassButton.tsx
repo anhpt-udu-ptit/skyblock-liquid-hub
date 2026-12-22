@@ -10,13 +10,13 @@ interface LiquidGlassButtonProps extends Omit<HTMLMotionProps<'button'>, 'childr
 
 const VARIANT_CLASSES: Record<NonNullable<LiquidGlassButtonProps['variant']>, string> = {
   primary:
-    'bg-sky-600 border-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500/25 dark:border-sky-400/45 dark:text-sky-100 dark:hover:bg-sky-500/35 shadow-sm',
+    'bg-sky-600 border-sky-600 text-white hover:bg-sky-700 hover:border-sky-700 dark:bg-sky-500 dark:border-sky-400 dark:text-slate-950 dark:hover:bg-sky-400 shadow-sm',
   secondary:
-    'bg-white border-slate-200/90 text-slate-800 hover:bg-slate-50 hover:border-slate-300 dark:bg-white/[0.06] dark:border-white/15 dark:text-zinc-100 dark:hover:bg-white/[0.12] shadow-xs',
+    'bg-white border-slate-300/90 text-slate-800 hover:bg-slate-50 hover:border-sky-400/80 dark:bg-slate-800/85 dark:border-slate-600/70 dark:text-slate-100 dark:hover:bg-slate-700/90 dark:hover:border-sky-400/60 shadow-xs',
   ghost:
-    'bg-transparent border-transparent text-slate-600 hover:bg-slate-900/5 hover:text-slate-900 dark:text-zinc-300 dark:hover:bg-white/[0.08] dark:hover:text-white',
+    'bg-transparent border-transparent text-slate-700 hover:bg-slate-900/6 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.08] dark:hover:text-white',
   accent:
-    'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500/25 dark:border-emerald-400/45 dark:text-emerald-100 dark:hover:bg-emerald-500/35 shadow-sm',
+    'bg-emerald-600 border-emerald-600 text-white hover:bg-emerald-700 hover:border-emerald-700 dark:bg-emerald-500 dark:border-emerald-400 dark:text-slate-950 dark:hover:bg-emerald-400 shadow-sm',
 };
 
 const SIZE_CLASSES: Record<NonNullable<LiquidGlassButtonProps['size']>, string> = {
@@ -41,7 +41,7 @@ export function LiquidGlassButton({
         VARIANT_CLASSES[variant]
       } ${SIZE_CLASSES[size]} ${
         active
-          ? 'ring-2 ring-sky-500/25 border-sky-600 dark:border-sky-300/60 dark:bg-sky-500/25'
+          ? 'ring-2 ring-sky-500/30 border-sky-600 dark:border-sky-300/80 dark:ring-sky-400/35'
           : ''
       } ${className}`}
       {...rest}

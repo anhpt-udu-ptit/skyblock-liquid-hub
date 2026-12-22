@@ -13,7 +13,7 @@ export function LiquidGlassCard({
 }: LiquidGlassCardProps) {
   const variantStyles =
     variant === 'elevated'
-      ? 'm3-surface-2 dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
+      ? 'm3-surface-2'
       : variant === 'interactive'
       ? 'm3-surface-interactive'
       : 'm3-surface-1';

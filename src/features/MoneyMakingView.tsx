@@ -82,7 +82,7 @@ export function MoneyMakingView({
   onNavigateTab,
   onOpenWiki,
 }: MoneyMakingViewProps) {
-  const [subSection, setSubSection] = useState<'methods' | 'forge' | 'npc'>('methods');
+  const [subSection, setSubSection] = useState<'methods' | 'forge' | 'npc' | 'goal'>('methods');
   const [usingSynced, setUsingSynced] = useState<boolean>(Boolean(syncedProfile));
   const [snapshot, setSnapshot] = useState<MoneyPlayerSnapshot>(() =>
     moneySnapshotFromProfile(syncedProfile)
@@ -270,20 +270,6 @@ export function MoneyMakingView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-semibold text-slate-500 dark:text-zinc-400">Mô phỏng giai đoạn:</span>
-          {MONEY_STAGE_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => applyPreset(p.id)}
-              className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 cursor-pointer"
-            >
-              {p.label}
-            </button>
-          ))}
-        </div>
-
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] dark:border-white/10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-slate-600 dark:text-zinc-300">
             <span>Vốn <strong>{formatCoins(snapshot.liquidCoins)}</strong></span>
@@ -299,12 +285,26 @@ export function MoneyMakingView({
             onClick={() => setShowStatOverrides((v) => !v)}
             className="font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
           >
-            {showStatOverrides ? 'Ẩn chỉnh chỉ số mô phỏng ▴' : 'Chỉnh chỉ số mô phỏng ▾'}
+            {showStatOverrides ? 'Ẩn mô phỏng ▴' : 'Mô phỏng giai đoạn / chỉ số ▾'}
           </button>
         </div>
 
         {showStatOverrides && (
-          <div className="grid grid-cols-2 gap-2.5 border-t border-slate-200 pt-3 sm:grid-cols-3 lg:grid-cols-7 dark:border-white/10">
+          <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-white/10">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="font-semibold text-slate-500 dark:text-zinc-400">Chọn nhanh giai đoạn:</span>
+              {MONEY_STAGE_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 cursor-pointer"
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-7">
             {[
               { label: 'Vốn (Purse+Bank)', value: snapshot.liquidCoins, max: 50_000_000_000, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, liquidCoins: v, networthCoins: Math.max(s.networthCoins, v) })); } },
               { label: 'SB Level', value: snapshot.skyblockLevel, max: 500, onChange: (v: number) => { setUsingSynced(false); setSnapshot((s) => ({ ...s, skyblockLevel: v })); } },
@@ -326,6 +326,7 @@ export function MoneyMakingView({
                 />
               </label>
             ))}
+            </div>
           </div>
         )}
       </LiquidGlassCard>
@@ -448,7 +449,48 @@ export function MoneyMakingView({
         </div>
       </LiquidGlassCard>
 
-      {/* 3. Wealth Goal ETA Calculator */}
+      {/* 4. Sub-Section Switcher */}
+      <div className="flex flex-wrap gap-2">
+        <LiquidGlassButton
+          size="sm"
+          variant={subSection === 'methods' ? 'primary' : 'secondary'}
+          active={subSection === 'methods'}
+          onClick={() => setSubSection('methods')}
+        >
+          <TrendingUp className="h-4 w-4" />
+          <span>Xếp Hạng 24 Phương Pháp ({evaluation.readyCount} làm ngay)</span>
+        </LiquidGlassButton>
+        <LiquidGlassButton
+          size="sm"
+          variant={subSection === 'forge' ? 'primary' : 'secondary'}
+          active={subSection === 'forge'}
+          onClick={() => setSubSection('forge')}
+        >
+          <Hammer className="h-4 w-4" />
+          <span>Xưởng Đúc The Forge Live</span>
+        </LiquidGlassButton>
+        <LiquidGlassButton
+          size="sm"
+          variant={subSection === 'npc' ? 'primary' : 'secondary'}
+          active={subSection === 'npc'}
+          onClick={() => setSubSection('npc')}
+        >
+          <Store className="h-4 w-4" />
+          <span>Vòng Chạy NPC 4 Phút ({npcRows.length} món lời)</span>
+        </LiquidGlassButton>
+        <LiquidGlassButton
+          size="sm"
+          variant={subSection === 'goal' ? 'primary' : 'secondary'}
+          active={subSection === 'goal'}
+          onClick={() => setSubSection('goal')}
+        >
+          <Target className="h-4 w-4" />
+          <span>Mục Tiêu Mua Sắm (ETA)</span>
+        </LiquidGlassButton>
+      </div>
+
+      {/* Section D: Wealth Goal ETA Calculator */}
+      {subSection === 'goal' && (
       <LiquidGlassCard className="p-5 space-y-3">
         <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
           <h2 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -516,37 +558,7 @@ export function MoneyMakingView({
           </div>
         </div>
       </LiquidGlassCard>
-
-      {/* 4. Sub-Section Switcher */}
-      <div className="flex flex-wrap gap-2">
-        <LiquidGlassButton
-          size="sm"
-          variant={subSection === 'methods' ? 'primary' : 'secondary'}
-          active={subSection === 'methods'}
-          onClick={() => setSubSection('methods')}
-        >
-          <TrendingUp className="h-4 w-4" />
-          <span>Xếp Hạng 24 Phương Pháp ({evaluation.readyCount} làm ngay)</span>
-        </LiquidGlassButton>
-        <LiquidGlassButton
-          size="sm"
-          variant={subSection === 'forge' ? 'primary' : 'secondary'}
-          active={subSection === 'forge'}
-          onClick={() => setSubSection('forge')}
-        >
-          <Hammer className="h-4 w-4" />
-          <span>Xưởng Đúc The Forge Live</span>
-        </LiquidGlassButton>
-        <LiquidGlassButton
-          size="sm"
-          variant={subSection === 'npc' ? 'primary' : 'secondary'}
-          active={subSection === 'npc'}
-          onClick={() => setSubSection('npc')}
-        >
-          <Store className="h-4 w-4" />
-          <span>Vòng Chạy NPC 4 Phút Hôm Nay ({npcRows.length} món lời)</span>
-        </LiquidGlassButton>
-      </div>
+      )}
 
       {/* Section A: 24 Ranked Methods */}
       {subSection === 'methods' && (

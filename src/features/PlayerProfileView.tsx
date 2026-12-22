@@ -50,6 +50,7 @@ interface PlayerProfileViewProps {
   onRemoveRecentAccount?: (uuid: string) => void;
   onManualRefresh?: () => Promise<void>;
   onOpenWiki?: (target: WikiDrawerTarget) => void;
+  onOpenSkillDetail?: (skillKey: string) => void;
 }
 
 export function PlayerProfileView({
@@ -68,11 +69,13 @@ export function PlayerProfileView({
   onRemoveRecentAccount,
   onManualRefresh,
   onOpenWiki,
+  onOpenSkillDetail,
 }: PlayerProfileViewProps) {
   const [ignInput, setIgnInput] = useState(account?.name || '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedSkillKey, setSelectedSkillKey] = useState<string>('combat');
+  const [profileTab, setProfileTab] = useState<'overview' | 'stats'>('overview');
   const [nowTs, setNowTs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -519,14 +522,38 @@ export function PlayerProfileView({
             </div>
           </LiquidGlassCard>
 
-          {/* Complete /stats Board */}
-          <ProfileStatsBoard
-            profile={profile}
-            onOpenWiki={onOpenWiki}
-            onManualRefresh={onManualRefresh}
-            profileSyncing={profileSyncing}
-          />
+          {/* Profile Section Switcher */}
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-slate-200/90 bg-white/90 p-1 shadow-xs dark:border-white/10 dark:bg-[#101520]/90">
+            {[
+              { id: 'overview' as const, label: 'Kỹ Năng & Tiến Độ' },
+              { id: 'stats' as const, label: 'Bảng 50 Chỉ Số (/stats)' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setProfileTab(t.id)}
+                className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  profileTab === t.id
+                    ? 'bg-sky-600 text-white shadow-sm dark:bg-sky-500/30 dark:text-sky-100'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-300 dark:hover:bg-white/[0.08] dark:hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
+          {profileTab === 'stats' && (
+            <ProfileStatsBoard
+              profile={profile}
+              onOpenWiki={onOpenWiki}
+              onManualRefresh={onManualRefresh}
+              profileSyncing={profileSyncing}
+            />
+          )}
+
+          {profileTab === 'overview' && (
+          <>
           {/* 12 Skills Grid */}
           <LiquidGlassCard className="p-6">
             <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
@@ -576,8 +603,19 @@ export function PlayerProfileView({
               if (!g) return null;
               return (
                 <div className="mt-4 rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs dark:border-sky-400/25 dark:bg-sky-500/10">
-                  <div className="font-bold text-sky-800 dark:text-sky-200">
-                    📘 Hướng dẫn nâng nhanh {g.name} ({g.statReward})
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-sky-800 dark:text-sky-200">
+                      📘 Hướng dẫn nâng nhanh {g.name} ({g.statReward})
+                    </div>
+                    {onOpenSkillDetail && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSkillDetail(g.key)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 cursor-pointer"
+                      >
+                        <span>Mở trang chi tiết {g.name} →</span>
+                      </button>
+                    )}
                   </div>
                   <div className="mt-1.5 grid grid-cols-1 gap-2 text-slate-700 dark:text-zinc-300 md:grid-cols-2">
                     <div><strong>Đầu game:</strong> {g.earlyMethod}</div>
@@ -703,6 +741,8 @@ export function PlayerProfileView({
               </div>
             </LiquidGlassCard>
           </div>
+          </>
+          )}
         </>
       )}
 

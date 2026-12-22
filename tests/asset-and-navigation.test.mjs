@@ -65,9 +65,14 @@ test('formatHashRoute và parseHashRoute hỗ trợ route nhóm/con và route c�
   assert.deepEqual(parseHashRoute('#unknown-route'), null);
 });
 
-test('các route trực tiếp mới (#world/*, #tools/*) và metadata GROUP_SUB_TABS hợp lệ', () => {
-  assert.deepEqual(resolveNavTarget('skills'), { main: 'world', sub: 'skills' });
-  assert.deepEqual(resolveNavTarget('collections'), { main: 'world', sub: 'collections' });
+test('các route trực tiếp mới (#grinding/*, #world/*, #tools/*) và tương thích ngược hợp lệ', () => {
+  assert.deepEqual(resolveNavTarget('grinding'), { main: 'grinding' });
+  assert.deepEqual(resolveNavTarget('skills'), { main: 'grinding', sub: 'skills' });
+  assert.deepEqual(resolveNavTarget('collections'), { main: 'grinding', sub: 'collections' });
+  assert.deepEqual(resolveNavTarget('slayers'), { main: 'grinding', sub: 'slayers' });
+  assert.deepEqual(resolveNavTarget('pets'), { main: 'grinding', sub: 'pets' });
+  assert.deepEqual(resolveNavTarget('sblevel'), { main: 'grinding', sub: 'sblevel' });
+  assert.deepEqual(resolveNavTarget('zones'), { main: 'grinding', sub: 'zones' });
   assert.deepEqual(resolveNavTarget('upgrades'), { main: 'world', sub: 'upgrades' });
   assert.deepEqual(resolveNavTarget('fishing'), { main: 'tools', sub: 'fishing' });
   assert.deepEqual(resolveNavTarget('cookie'), { main: 'tools', sub: 'cookie' });
@@ -76,13 +81,39 @@ test('các route trực tiếp mới (#world/*, #tools/*) và metadata GROUP_SUB
   assert.deepEqual(resolveNavTarget('damage'), { main: 'tools', sub: 'damage' });
   assert.deepEqual(resolveNavTarget('skillxp'), { main: 'tools', sub: 'skillxp' });
 
-  assert.deepEqual(parseHashRoute('#world/skills'), { main: 'world', sub: 'skills' });
-  assert.deepEqual(parseHashRoute('#world/collections'), { main: 'world', sub: 'collections' });
+  // Tương thích ngược hash cũ
+  assert.deepEqual(parseHashRoute('#world/skills'), { main: 'grinding', sub: 'skills' });
+  assert.deepEqual(parseHashRoute('#world/collections'), { main: 'grinding', sub: 'collections' });
+  // Route 3 tầng cho trang chi tiết riêng
+  assert.equal(formatHashRoute('grinding', 'skills', 'combat'), '#grinding/skills/combat');
+  assert.deepEqual(parseHashRoute('#grinding/skills/combat'), { main: 'grinding', sub: 'skills', detail: 'combat' });
+  assert.deepEqual(parseHashRoute('#grinding/collections/redstone'), { main: 'grinding', sub: 'collections', detail: 'redstone' });
+  assert.deepEqual(parseHashRoute('#grinding/slayers/enderman'), { main: 'grinding', sub: 'slayers', detail: 'enderman' });
+  assert.deepEqual(parseHashRoute('#world/skills/hunting'), { main: 'grinding', sub: 'skills', detail: 'hunting' });
+  assert.deepEqual(parseHashRoute('#skills/farming'), { main: 'grinding', sub: 'skills', detail: 'farming' });
+  assert.deepEqual(parseHashRoute('#collections/melon'), { main: 'grinding', sub: 'collections', detail: 'melon' });
+  // Đảm bảo route 2 tầng không trả thêm trường detail thừa
+  assert.equal('detail' in parseHashRoute('#grinding/skills'), false);
+  // Hash mới của nhóm Cày Cấp
+  assert.deepEqual(parseHashRoute('#grinding/skills'), { main: 'grinding', sub: 'skills' });
+  assert.deepEqual(parseHashRoute('#grinding/slayers'), { main: 'grinding', sub: 'slayers' });
+  assert.deepEqual(parseHashRoute('#grinding/pets'), { main: 'grinding', sub: 'pets' });
+  assert.deepEqual(parseHashRoute('#grinding/sblevel'), { main: 'grinding', sub: 'sblevel' });
+  assert.deepEqual(parseHashRoute('#grinding/zones'), { main: 'grinding', sub: 'zones' });
+  assert.equal(formatHashRoute('grinding', 'zones', 'lotus-atoll'), '#grinding/zones/lotus-atoll');
+  assert.deepEqual(parseHashRoute('#grinding/zones/lotus-atoll'), { main: 'grinding', sub: 'zones', detail: 'lotus-atoll' });
+  assert.deepEqual(parseHashRoute('#zones/backwater-bayou'), { main: 'grinding', sub: 'zones', detail: 'backwater-bayou' });
+  assert.equal('detail' in parseHashRoute('#grinding/zones'), false);
+  assert.deepEqual(parseHashRoute('#slayers'), { main: 'grinding', sub: 'slayers' });
+  assert.deepEqual(parseHashRoute('#pets'), { main: 'grinding', sub: 'pets' });
+  assert.deepEqual(parseHashRoute('#sblevel'), { main: 'grinding', sub: 'sblevel' });
   assert.deepEqual(parseHashRoute('#tools/cookie'), { main: 'tools', sub: 'cookie' });
   assert.deepEqual(parseHashRoute('#cookie'), { main: 'tools', sub: 'cookie' });
 
+  assert.equal(GROUP_SUB_TABS.grinding?.length, 6);
+  assert.equal(GROUP_SUB_TABS.world?.length, 3);
   const totalSubs = Object.values(GROUP_SUB_TABS).reduce((acc, arr) => acc + (arr?.length ?? 0), 0);
-  assert.ok(totalSubs >= 21);
+  assert.ok(totalSubs >= 24);
   for (const [group, items] of Object.entries(GROUP_SUB_TABS)) {
     assert.ok(GROUP_META[group]?.label?.length > 0);
     for (const item of items) {

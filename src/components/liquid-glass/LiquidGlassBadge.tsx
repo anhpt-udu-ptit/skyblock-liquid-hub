@@ -5,16 +5,16 @@ interface LiquidGlassBadgeProps {
 }
 
 const TONE_MAP: Record<NonNullable<LiquidGlassBadgeProps['tone']>, string> = {
-  COMMON: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-400/15 dark:text-slate-200 dark:border-slate-300/30',
-  UNCOMMON: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-300/35',
-  RARE: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-400/15 dark:text-sky-300 dark:border-sky-300/35',
-  EPIC: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-400/15 dark:text-purple-300 dark:border-purple-300/35',
-  LEGENDARY: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-300/40',
-  MYTHIC: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200 dark:bg-fuchsia-400/15 dark:text-fuchsia-300 dark:border-fuchsia-300/40',
-  DIVINE: 'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-400/20 dark:text-cyan-200 dark:border-cyan-300/50',
-  SPECIAL: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-400/20 dark:text-rose-300 dark:border-rose-300/45',
-  F2P: 'bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/45',
-  INFO: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-white/10 dark:text-slate-200 dark:border-white/20',
+  COMMON: 'bg-slate-100 text-slate-800 border-slate-300/80 dark:bg-slate-500/20 dark:text-slate-200 dark:border-slate-400/35',
+  UNCOMMON: 'bg-emerald-50 text-emerald-800 border-emerald-300/80 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/40',
+  RARE: 'bg-sky-50 text-sky-800 border-sky-300/80 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/40',
+  EPIC: 'bg-purple-50 text-purple-800 border-purple-300/80 dark:bg-purple-500/20 dark:text-purple-200 dark:border-purple-400/40',
+  LEGENDARY: 'bg-amber-50 text-amber-900 border-amber-300/90 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/45',
+  MYTHIC: 'bg-fuchsia-50 text-fuchsia-800 border-fuchsia-300/80 dark:bg-fuchsia-500/20 dark:text-fuchsia-200 dark:border-fuchsia-400/40',
+  DIVINE: 'bg-cyan-50 text-cyan-900 border-cyan-300/90 dark:bg-cyan-500/20 dark:text-cyan-200 dark:border-cyan-400/45',
+  SPECIAL: 'bg-rose-50 text-rose-800 border-rose-300/80 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-400/45',
+  F2P: 'bg-emerald-100/80 text-emerald-900 border-emerald-300 dark:bg-emerald-500/25 dark:text-emerald-100 dark:border-emerald-400/50',
+  INFO: 'bg-slate-100 text-slate-800 border-slate-300/80 dark:bg-slate-700/60 dark:text-slate-100 dark:border-slate-500/40',
 };
 
 export function LiquidGlassBadge({ label, tone = 'INFO', className = '' }: LiquidGlassBadgeProps) {

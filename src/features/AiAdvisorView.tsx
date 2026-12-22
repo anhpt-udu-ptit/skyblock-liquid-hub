@@ -79,6 +79,7 @@ export function AiAdvisorView({
     advisorStateFromProfile(syncedProfile, 'balanced')
   );
   const [usingSynced, setUsingSynced] = useState<boolean>(Boolean(syncedProfile));
+  const [advisorTab, setAdvisorTab] = useState<'diagnosis' | 'qa' | 'simulate'>('diagnosis');
   const [qaQuery, setQaQuery] = useState<string>('');
   const [expandedRecIds, setExpandedRecIds] = useState<Set<string>>(() => new Set());
   const [advisorBrain, setAdvisorBrain] = useState<AdvisorLearningState>(() =>
@@ -208,7 +209,7 @@ export function AiAdvisorView({
             <LiquidGlassButton
               size="sm"
               variant="secondary"
-              onClick={() => onNavigateTab('events')}
+              onClick={() => onNavigateTab('skills')}
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Kho Guide Cày Cấp</span>
@@ -244,8 +245,46 @@ export function AiAdvisorView({
           </div>
         )}
 
-        {/* 3-Step Linked Autonomous Action Sequencer */}
-        <div className="space-y-2 rounded-2xl border border-sky-200/80 bg-sky-50/50 p-3.5 dark:border-sky-400/20 dark:bg-sky-500/5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 dark:border-white/10">
+          <div className="flex flex-wrap gap-1.5">
+            {FOCUS_GOALS.map((g) => (
+              <LiquidGlassButton
+                key={g.id}
+                size="sm"
+                variant={focusGoal === g.id ? 'primary' : 'secondary'}
+                active={focusGoal === g.id}
+                onClick={() => setFocusGoal(g.id)}
+              >
+                <Target className="h-3.5 w-3.5" />
+                <span>{g.label}</span>
+              </LiquidGlassButton>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-white/10 dark:bg-black/30">
+            {[
+              { id: 'diagnosis' as const, label: 'Chẩn Đoán & Đề Xuất' },
+              { id: 'qa' as const, label: 'Hỏi Đáp AI' },
+              { id: 'simulate' as const, label: 'Giả Lập Chỉ Số' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setAdvisorTab(t.id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  advisorTab === t.id
+                    ? 'bg-sky-600 text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </LiquidGlassCard>
+
+      {advisorTab === 'diagnosis' && (
+      <div className="space-y-2 rounded-2xl border border-sky-200/80 bg-sky-50/50 p-4 dark:border-sky-400/20 dark:bg-sky-500/5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-sky-900 dark:text-sky-200">
             <Zap className="h-4 w-4 text-sky-600 dark:text-sky-400" />
             <span>Lộ Trình Tự Động 3 Bước Liên Hoàn (Kết nối AI Flipping → Mục tiêu tài khoản)</span>
@@ -275,45 +314,26 @@ export function AiAdvisorView({
               </div>
             ))}
           </div>
-        </div>
+      </div>
+      )}
 
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <div className="space-y-1.5">
-            <div className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-              Mục tiêu ưu tiên của AI
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {FOCUS_GOALS.map((g) => (
-                <LiquidGlassButton
-                  key={g.id}
-                  size="sm"
-                  variant={focusGoal === g.id ? 'primary' : 'secondary'}
-                  active={focusGoal === g.id}
-                  onClick={() => setFocusGoal(g.id)}
-                >
-                  <Target className="h-3.5 w-3.5" />
-                  <span>{g.label}</span>
-                </LiquidGlassButton>
-              ))}
-            </div>
+      {advisorTab === 'simulate' && (
+      <LiquidGlassCard className="p-5 space-y-4">
+        <div className="space-y-1.5">
+          <div className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
+            Thử nhanh theo giai đoạn (mô phỏng)
           </div>
-
-          <div className="space-y-1.5">
-            <div className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
-              Thử nhanh theo giai đoạn (mô phỏng)
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {STAGE_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyPreset(preset.id)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-sky-400/60 cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap gap-1.5">
+            {STAGE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset.id)}
+                className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-sky-400 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-sky-400/60 cursor-pointer"
+              >
+                {preset.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -345,8 +365,10 @@ export function AiAdvisorView({
           ))}
         </div>
       </LiquidGlassCard>
+      )}
 
       {/* Instant AI Q&A */}
+      {advisorTab === 'qa' && (
       <LiquidGlassCard className="p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -455,8 +477,11 @@ export function AiAdvisorView({
           </div>
         )}
       </LiquidGlassCard>
+      )}
 
       {/* Pillar Health + Quick Wins */}
+      {advisorTab === 'diagnosis' && (
+      <>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <LiquidGlassCard className="p-5 lg:col-span-8 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -646,6 +671,8 @@ export function AiAdvisorView({
           })}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

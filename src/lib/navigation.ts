@@ -1,12 +1,13 @@
 export type MainTabId =
   | 'dashboard'
   | 'progression'
+  | 'grinding'
   | 'world'
   | 'codex'
   | 'economy'
   | 'tools';
 
-// Accepts both the 6 consolidated groups, all 21 sub-tabs, and legacy flat tab IDs.
+// Accepts the 7 consolidated groups, all 24 sub-tabs, and legacy flat tab IDs.
 export type NavTarget =
   | MainTabId
   | 'profile'
@@ -22,6 +23,10 @@ export type NavTarget =
   | 'events'
   | 'skills'
   | 'collections'
+  | 'slayers'
+  | 'pets'
+  | 'sblevel'
+  | 'zones'
   | 'upgrades'
   | 'ai-flip'
   | 'money-guide'
@@ -68,9 +73,14 @@ export const GROUP_META: Record<MainTabId, GroupMeta> = {
     tagline: 'Bảng xếp hạng S+++, công thức chế tạo & từ điển toàn bộ vật phẩm',
   },
   world: {
-    label: 'Đảo & Cày Cấp',
+    label: 'Đảo & Sự Kiện',
+    shortLabel: 'Đảo',
+    tagline: 'Bản đồ Fairy Souls, lịch sự kiện trực tiếp & 8 hệ thống cơ chế cốt lõi',
+  },
+  grinding: {
+    label: 'Cày Cấp',
     shortLabel: 'Cày Cấp',
-    tagline: 'Bản đồ Fairy Souls, lịch sự kiện, mẹo cày nhanh 12 Skills & 20 Collections',
+    tagline: 'Chuyên sâu từng mục: 12 Skills, 24 Collections, 6 Slayer, 19 Pet, SB Level & 15 Khu Vực',
   },
   tools: {
     label: 'Máy Tính',
@@ -97,11 +107,17 @@ export const GROUP_SUB_TABS: Partial<Record<MainTabId, SubNavItem[]>> = {
     { id: 'tierlist', label: 'Xếp Hạng Đồ (S+++ → F)', desc: 'So sánh vũ khí, giáp, pet, mũi tên & công cụ theo bối cảnh', badge: 'Hot' },
     { id: 'encyclopedia', label: 'Từ Điển Vật Phẩm & NPC', desc: 'Tra cứu quái, 112 NPC, 293 Fairy Souls & 19,000+ trang Wiki' },
   ],
+  grinding: [
+    { id: 'skills', label: 'Kỹ Năng (12)', desc: 'Lộ trình 3 chặng, tọa độ, Pet, Gear & Wisdom tối đa cho từng Skill', badge: 'Hot' },
+    { id: 'collections', label: 'Collections (24)', desc: 'Mốc Tier quan trọng, farm tay tốc độ cao & setup Minion chuẩn' },
+    { id: 'slayers', label: 'Slayer (6 Boss)', desc: 'Từng Tier, Gear 3 cấp, Autopet Rules, mốc mở khóa & RNG Drops', badge: 'Hot' },
+    { id: 'pets', label: 'Pet & Pet Score', desc: '19 Pet meta, cách cày Lv.100/200, Pet Score +MF & Autopet Rules' },
+    { id: 'sblevel', label: 'SkyBlock Level', desc: '10 nguồn cày SB XP theo độ rẻ, mốc thưởng +HP/Str & đồng bộ IGN' },
+    { id: 'zones', label: 'Khu Vực (15)', desc: 'Hướng dẫn hoàn thành từng đảo & vật phẩm nên có: Bayou, Lotus Atoll, Galatea, Glacite, Rift', badge: 'New' },
+  ],
   world: [
     { id: 'map', label: 'Bản Đồ & Fairy Souls', desc: 'Bản đồ tương tác các đảo kèm tọa độ Fairy Souls & NPC' },
     { id: 'events', label: 'Lịch Sự Kiện Live', desc: 'Đếm ngược sự kiện, chuẩn bị đồ & hướng dẫn tối đa phần thưởng', badge: 'Live' },
-    { id: 'skills', label: 'Cày 12 Skills Nhanh', desc: 'Lộ trình Early → Late & nguồn Wisdom tối đa cho từng Skill' },
-    { id: 'collections', label: '20 Collections Cốt Lõi', desc: 'Thứ tự ưu tiên mở khóa, setup Minion & cách farm nhanh nhất' },
     { id: 'upgrades', label: 'Hệ Thống & Cơ Chế', desc: '8 trụ cột nâng cấp bắt buộc & cẩm nang cơ chế SkyBlock' },
   ],
   tools: [
@@ -117,6 +133,7 @@ export const GROUP_SUB_TABS: Partial<Record<MainTabId, SubNavItem[]>> = {
 export const DEFAULT_SUB_TAB: Record<MainTabId, string> = {
   dashboard: '',
   progression: 'roadmap',
+  grinding: 'skills',
   world: 'map',
   codex: 'crafting',
   economy: 'ai-flip',
@@ -126,6 +143,7 @@ export const DEFAULT_SUB_TAB: Record<MainTabId, string> = {
 const VALID_MAIN = new Set<MainTabId>([
   'dashboard',
   'progression',
+  'grinding',
   'world',
   'codex',
   'economy',
@@ -136,6 +154,7 @@ export function resolveNavTarget(target: NavTarget): { main: MainTabId; sub?: st
   switch (target) {
     case 'dashboard':
     case 'progression':
+    case 'grinding':
     case 'world':
     case 'codex':
     case 'economy':
@@ -146,10 +165,15 @@ export function resolveNavTarget(target: NavTarget): { main: MainTabId; sub?: st
     case 'quests':
     case 'profile':
       return { main: 'progression', sub: target };
-    case 'map':
-    case 'events':
     case 'skills':
     case 'collections':
+    case 'slayers':
+    case 'pets':
+    case 'sblevel':
+    case 'zones':
+      return { main: 'grinding', sub: target };
+    case 'map':
+    case 'events':
     case 'upgrades':
       return { main: 'world', sub: target };
     case 'crafting':
@@ -173,22 +197,39 @@ export function resolveNavTarget(target: NavTarget): { main: MainTabId; sub?: st
   }
 }
 
-export function formatHashRoute(main: MainTabId, sub?: string): string {
+export function formatHashRoute(
+  main: MainTabId,
+  sub?: string,
+  detail?: string | null
+): string {
   if (main === 'dashboard') return '#dashboard';
+  if (sub && detail) return `#${main}/${sub}/${detail}`;
   return sub ? `#${main}/${sub}` : `#${main}`;
 }
 
-export function parseHashRoute(hash: string): { main: MainTabId; sub?: string } | null {
+export function parseHashRoute(
+  hash: string
+): { main: MainTabId; sub?: string; detail?: string } | null {
   const cleaned = hash.replace(/^#\/?/, '').trim();
   if (!cleaned) return null;
-  const [rawMain, rawSub] = cleaned.split('/').map((s) => s.trim().toLowerCase());
+  const [rawMain, rawSub, rawDetail] = cleaned.split('/').map((s) => s.trim().toLowerCase());
   if (!rawMain) return null;
+
+  const isValidDetail = (d?: string) => Boolean(d && /^[a-z0-9-]+$/.test(d));
 
   if (VALID_MAIN.has(rawMain as MainTabId)) {
     const main = rawMain as MainTabId;
+    // Tương thích ngược các hash cũ #world/skills(/slug) và #world/collections(/slug)
+    if (main === 'world' && (rawSub === 'skills' || rawSub === 'collections')) {
+      return isValidDetail(rawDetail)
+        ? { main: 'grinding', sub: rawSub, detail: rawDetail }
+        : { main: 'grinding', sub: rawSub };
+    }
     const validSubs = GROUP_SUB_TABS[main];
     if (rawSub && validSubs?.some((item) => item.id === rawSub)) {
-      return { main, sub: rawSub };
+      return isValidDetail(rawDetail)
+        ? { main, sub: rawSub, detail: rawDetail }
+        : { main, sub: rawSub };
     }
     return { main };
   }
@@ -207,6 +248,10 @@ export function parseHashRoute(hash: string): { main: MainTabId; sub?: string } 
     'events',
     'skills',
     'collections',
+    'slayers',
+    'pets',
+    'sblevel',
+    'zones',
     'upgrades',
     'ai-flip',
     'money-guide',
@@ -219,7 +264,11 @@ export function parseHashRoute(hash: string): { main: MainTabId; sub?: string } 
     'skillxp',
   ]);
   if (legacyMap.has(rawMain)) {
-    return resolveNavTarget(rawMain as NavTarget);
+    const resolved = resolveNavTarget(rawMain as NavTarget);
+    if (resolved.sub && isValidDetail(rawSub)) {
+      return { main: resolved.main, sub: resolved.sub, detail: rawSub };
+    }
+    return resolved;
   }
   return null;
 }

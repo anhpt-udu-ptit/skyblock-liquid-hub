@@ -1034,6 +1034,7 @@ export function answerUpgradeQuestion(
           `Nhanh nhất: ${c.fastestMethod}`,
           `Minion: ${c.minionSetup}`,
         ],
+        quickJumpTab: 'collections',
         wikiTitle: c.wikiTitle,
       });
     }
@@ -1071,7 +1072,7 @@ export function answerUpgradeQuestion(
           `Giữa/Cuối: ${s.midLateMethod}`,
           `Wisdom: ${s.wisdomSources}`,
         ],
-        quickJumpTab: 'events',
+        quickJumpTab: 'skills',
         wikiTitle: `${s.name} Skill`,
       });
     }

@@ -13,9 +13,10 @@ interface SectionSubNavProps {
 }
 
 const BADGE_CLASSES: Record<string, string> = {
-  AI: 'bg-violet-100 text-violet-700 dark:bg-violet-500/25 dark:text-violet-200',
-  Hot: 'bg-amber-100 text-amber-800 dark:bg-amber-500/25 dark:text-amber-200',
-  Live: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-200',
+  AI: 'bg-violet-100 text-violet-800 dark:bg-violet-500/25 dark:text-violet-200',
+  Hot: 'bg-amber-100 text-amber-900 dark:bg-amber-500/25 dark:text-amber-200',
+  Live: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-200',
+  New: 'bg-sky-100 text-sky-800 dark:bg-sky-500/25 dark:text-sky-200',
 };
 
 export function SectionSubNav({
@@ -27,7 +28,7 @@ export function SectionSubNav({
   onBackHome,
   contextSlot,
 }: SectionSubNavProps) {
-  const activeItem = items.find((i) => i.id === activeId) ?? items[0];
+  const activeItem = items.find((i) => i.id === activeId);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -40,15 +41,15 @@ export function SectionSubNav({
   };
 
   return (
-    <div className="mb-4 space-y-2">
-      {(groupLabel || activeItem?.desc || contextSlot) && (
+    <div className="mb-5 space-y-2.5">
+      {(groupLabel || contextSlot) && (
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
-          <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-slate-500 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0 text-slate-600 dark:text-slate-400">
             {onBackHome && (
               <button
                 type="button"
                 onClick={onBackHome}
-                className="inline-flex items-center gap-1 font-medium hover:text-sky-600 dark:hover:text-sky-300 cursor-pointer"
+                className="inline-flex items-center gap-1 font-medium hover:text-sky-700 dark:hover:text-sky-300 cursor-pointer"
               >
                 <Home className="h-3.5 w-3.5" />
                 <span>Tổng Quan</span>
@@ -56,10 +57,10 @@ export function SectionSubNav({
             )}
             {onBackHome && groupLabel && <ChevronRight className="h-3.5 w-3.5 opacity-60" />}
             {groupLabel && (
-              <span className="font-semibold text-slate-800 dark:text-zinc-100">{groupLabel}</span>
+              <span className="font-bold text-slate-900 dark:text-slate-100">{groupLabel}</span>
             )}
             {activeItem?.desc && (
-              <span className="hidden md:inline truncate text-slate-500 dark:text-zinc-400">
+              <span className="hidden md:inline text-slate-500 dark:text-slate-400 truncate max-w-xl">
                 — {activeItem.desc}
               </span>
             )}
@@ -72,7 +73,7 @@ export function SectionSubNav({
         role="tablist"
         aria-label={ariaLabel}
         onKeyDown={handleKeyDown}
-        className="flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl border border-slate-200/90 bg-white/90 p-1 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-[#101520]/90"
+        className="m3-surface-1 flex max-w-full items-center gap-1 overflow-x-auto no-scrollbar rounded-2xl p-1"
       >
         {items.map((item) => {
           const active = item.id === activeId;
@@ -83,10 +84,10 @@ export function SectionSubNav({
               role="tab"
               aria-selected={active}
               onClick={() => onSelect(item.id)}
-              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer ${
+              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3.5 py-2 text-[11px] sm:text-xs font-semibold transition-all cursor-pointer ${
                 active
-                  ? 'bg-sky-600 text-white shadow-sm dark:bg-sky-500/25 dark:text-sky-100'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-300 dark:hover:bg-white/[0.08] dark:hover:text-white'
+                  ? 'bg-sky-600 text-white shadow-sm dark:bg-sky-500 dark:text-slate-950'
+                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.08] dark:hover:text-white'
               }`}
             >
               <span>{item.label}</span>
@@ -94,8 +95,8 @@ export function SectionSubNav({
                 <span
                   className={`rounded-md px-1.5 py-0.5 text-[9px] font-bold leading-none ${
                     active
-                      ? 'bg-white/20 text-white dark:bg-sky-300/20 dark:text-sky-100'
-                      : BADGE_CLASSES[item.badge] || 'bg-slate-100 text-slate-700'
+                      ? 'bg-white/25 text-white dark:bg-slate-950/25 dark:text-slate-950'
+                      : BADGE_CLASSES[item.badge] || 'bg-slate-100 text-slate-800'
                   }`}
                 >
                   {item.badge}

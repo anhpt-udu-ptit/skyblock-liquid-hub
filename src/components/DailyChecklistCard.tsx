@@ -147,25 +147,35 @@ export function DailyChecklistCard({ onOpenWiki }: DailyChecklistCardProps = {})
     );
   };
 
+  const pct = Math.round((checked.length / Math.max(1, DAILY_TASKS.length)) * 100);
+
   return (
-    <LiquidGlassCard className="p-6">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
-            <CalendarCheck2 className="h-5 w-5 text-sky-600 dark:text-sky-400" /> Việc Hằng Ngày SkyBlock
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-zinc-400">
-            Tự động làm mới mỗi ngày ({getTodayKey()}) • {checked.length}/{DAILY_TASKS.length} hoàn thành • Bấm mũi tên để xem hướng dẫn chi tiết
-          </p>
+    <LiquidGlassCard className="p-5 sm:p-6">
+      <div className="mb-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-slate-900 dark:text-white">
+              <CalendarCheck2 className="h-5 w-5 text-sky-600 dark:text-sky-400" /> Việc Hằng Ngày SkyBlock
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Làm mới mỗi ngày ({getTodayKey()}) • <strong className="font-mono text-emerald-700 dark:text-emerald-300">{checked.length}/{DAILY_TASKS.length}</strong> ({pct}%)
+            </p>
+          </div>
+          <LiquidGlassButton
+            size="sm"
+            variant="ghost"
+            onClick={() => setChecked([])}
+            title="Đặt lại hôm nay"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </LiquidGlassButton>
         </div>
-        <LiquidGlassButton
-          size="sm"
-          variant="ghost"
-          onClick={() => setChecked([])}
-          title="Đặt lại hôm nay"
-        >
-          <RotateCcw className="h-3.5 w-3.5" />
-        </LiquidGlassButton>
+        <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all duration-300"
+            style={{ width: `${pct}%` }}
+          />
+        </div>
       </div>
 
       <div className="space-y-2">
@@ -203,8 +213,8 @@ export function DailyChecklistCard({ onOpenWiki }: DailyChecklistCardProps = {})
                       {task.label}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]">
-                      <span className="text-emerald-700 dark:text-emerald-300">{task.reward}</span>
-                      <span className="text-slate-400 dark:text-zinc-500">• {task.timeEstimate}</span>
+                      <span className="font-medium text-emerald-700 dark:text-emerald-300">{task.reward}</span>
+                      <span className="text-slate-500 dark:text-slate-400">• {task.timeEstimate}</span>
                     </div>
                   </div>
                 </button>

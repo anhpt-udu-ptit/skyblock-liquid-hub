@@ -68,6 +68,7 @@ import {
   type LiveItemMeta,
 } from './lib/hypixelApi';
 import { ISLANDS } from './data/islands';
+import { ZONE_COMPLETION_GUIDES } from './data/zoneCompletionGuides';
 import { ROADMAP_STEPS } from './data/roadmap';
 import { QUESTLINES } from './data/quests';
 import { CRAFTING_RECIPES } from './data/recipes';
@@ -107,6 +108,9 @@ const CalculatorsView = lazy(() =>
 );
 const EventsAndGuidesView = lazy(() =>
   import('./features/EventsAndGuidesView').then((m) => ({ default: m.EventsAndGuidesView }))
+);
+const GrindingHubView = lazy(() =>
+  import('./features/GrindingHubView').then((m) => ({ default: m.GrindingHubView }))
 );
 const AiAdvisorView = lazy(() =>
   import('./features/AiAdvisorView').then((m) => ({ default: m.AiAdvisorView }))
@@ -152,6 +156,13 @@ export function App() {
     }
     return initial;
   });
+  const [detailSlug, setDetailSlug] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      const parsed = parseHashRoute(window.location.hash);
+      return parsed?.detail ?? null;
+    }
+    return null;
+  });
 
   const navigateTo = useCallback((target: NavTarget) => {
     const resolved = resolveNavTarget(target);
@@ -159,32 +170,67 @@ export function App() {
     if (resolved.sub) {
       setSubTabs((prev) => ({ ...prev, [resolved.main]: resolved.sub! }));
     }
+    setDetailSlug(null);
   }, []);
 
   const selectSubTab = useCallback((main: MainTabId, sub: string) => {
     setActiveTab(main);
     setSubTabs((prev) => ({ ...prev, [main]: sub }));
+    setDetailSlug(null);
   }, []);
+
+  const openSkillDetail = useCallback((skillKey: string) => {
+    setActiveTab('grinding');
+    setSubTabs((prev) => ({ ...prev, grinding: 'skills' }));
+    setDetailSlug(skillKey);
+    const nextHash = formatHashRoute('grinding', 'skills', skillKey);
+    if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+      window.history.pushState(null, '', nextHash);
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
+
+  const selectDetailSlug = useCallback(
+    (slug: string | null) => {
+      setDetailSlug(slug);
+      const sub = GROUP_SUB_TABS[activeTab] ? subTabs[activeTab] : undefined;
+      const nextHash = formatHashRoute(activeTab, sub, activeTab === 'grinding' ? slug : null);
+      if (typeof window !== 'undefined' && window.location.hash !== nextHash) {
+        window.history.pushState(null, '', nextHash);
+      }
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [activeTab, subTabs]
+  );
 
   useEffect(() => {
     const sub = GROUP_SUB_TABS[activeTab] ? subTabs[activeTab] : undefined;
-    const nextHash = formatHashRoute(activeTab, sub);
+    const nextHash = formatHashRoute(activeTab, sub, activeTab === 'grinding' ? detailSlug : null);
     if (window.location.hash !== nextHash) {
       window.history.replaceState(null, '', nextHash);
     }
-  }, [activeTab, subTabs]);
+  }, [activeTab, subTabs, detailSlug]);
 
   useEffect(() => {
-    const onHashChange = () => {
+    const onRouteChange = () => {
       const parsed = parseHashRoute(window.location.hash);
       if (!parsed) return;
       setActiveTab(parsed.main);
       if (parsed.sub) {
         setSubTabs((prev) => ({ ...prev, [parsed.main]: parsed.sub! }));
       }
+      setDetailSlug(parsed.detail ?? null);
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('hashchange', onRouteChange);
+    window.addEventListener('popstate', onRouteChange);
+    return () => {
+      window.removeEventListener('hashchange', onRouteChange);
+      window.removeEventListener('popstate', onRouteChange);
+    };
   }, []);
   const [searchOpen, setSearchOpen] = useState(false);
   const [wikiTarget, setWikiTarget] = useState<WikiDrawerTarget | null>(null);
@@ -676,8 +722,11 @@ export function App() {
       { id: 'feature-ai-advisor', title: 'AI Cố Vấn Nâng Cấp v4', subtitle: 'Phân tích nút cổ chai, tự phát hiện cột mốc & hỏi đáp tiếng Việt', group: 'feature', tab: 'ai-advisor' },
       { id: 'feature-tierlist', title: 'Bảng Xếp Hạng Tier S+++ → F', subtitle: 'Vũ khí, giáp, trang bị, pet, mũi tên, công cụ & orb', group: 'feature', tab: 'tierlist' },
       { id: 'feature-profile', title: 'Hồ Sơ IGN & Bảng 50 Chỉ Số /stats', subtitle: 'Đồng bộ siêu realtime 15s, Active Pet & lịch sử biến động', group: 'feature', tab: 'profile' },
-      { id: 'feature-skills', title: 'Cày Nhanh 12 Skills (Max Wisdom)', subtitle: 'Lộ trình Early → Late & nguồn buff XP cho từng Skill', group: 'feature', tab: 'skills' },
-      { id: 'feature-collections', title: '20 Collections Cốt Lõi', subtitle: 'Thứ tự ưu tiên mở khóa, setup Minion & farm tốc độ', group: 'feature', tab: 'collections' },
+      { id: 'feature-skills', title: 'Cày Nhanh 12 Skills (Lộ Trình 3 Chặng)', subtitle: 'Combat, Hunting, Farming, Mining, tọa độ, Pet, Gear & Wisdom tối đa', group: 'feature', tab: 'skills' },
+      { id: 'feature-collections', title: '24 Collections Cốt Lõi & Meta', subtitle: 'Mốc Tier mở khóa, farm tay tốc độ cao, setup Minion & đồng bộ IGN', group: 'feature', tab: 'collections' },
+      { id: 'feature-slayers', title: 'Hướng Dẫn 6 Boss Slayer Chuyên Sâu', subtitle: 'Revenant, Tarantula, Sven, Voidgloom, Blaze, Vampire + Gear & RNG Drops', group: 'feature', tab: 'slayers' },
+      { id: 'feature-pets', title: 'Pet Meta, Cày Lv.100/200 & Pet Score', subtitle: '19 Pet meta, bảng mốc +Magic Find & 5 bộ Autopet Rules mẫu', group: 'feature', tab: 'pets' },
+      { id: 'feature-sblevel', title: 'Cày SkyBlock Level & 10 Nguồn SB XP', subtitle: 'Mốc thưởng +HP/Str, bảng việc rẻ nhất & đồng bộ Level từ IGN', group: 'feature', tab: 'sblevel' },
       { id: 'feature-cookie', title: 'Tối Ưu Booster Cookie & Bits', subtitle: 'Fame Rank 1.0× → 2.6×, Museum bonus & Bits Shop live', group: 'feature', tab: 'cookie' },
       { id: 'feature-fishing', title: 'Tối Ưu Câu Cá (Fishing Meta)', subtitle: 'Cap Fishing Speed 300/350, SCC 100%, Pet & Mồi câu', group: 'feature', tab: 'fishing' },
       { id: 'feature-minion', title: 'Máy Tính Lãi Minion 24/7', subtitle: 'Slime, Snow, Clay, Redstone + Diamond Spreading', group: 'feature', tab: 'minion' },
@@ -707,6 +756,15 @@ export function App() {
         subtitle: `${r.station} • ${r.collectionReq}`,
         group: 'recipe',
         tab: 'crafting',
+      });
+    }
+    for (const z of ZONE_COMPLETION_GUIDES) {
+      list.push({
+        id: `zone-${z.id}`,
+        title: z.name,
+        subtitle: `${z.category} • ${z.unlockRequirement}`,
+        group: 'island',
+        tab: 'zones',
       });
     }
     for (const st of ROADMAP_STEPS) {
@@ -793,7 +851,7 @@ export function App() {
         onDisconnect={handleDisconnectPlayer}
       />
 
-      <main className="mx-auto mt-5 w-full max-w-[1920px] px-3 sm:px-5 lg:px-6">
+      <main className="mx-auto mt-5 w-full max-w-[1440px] px-3 sm:px-5 lg:px-6">
         {apiOnline === false && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
             <div className="flex items-center gap-2">
@@ -810,7 +868,7 @@ export function App() {
             </button>
           </div>
         )}
-        {GROUP_SUB_TABS[activeTab] && (
+        {GROUP_SUB_TABS[activeTab] && !(activeTab === 'grinding' && detailSlug) && (
           <SectionSubNav
             items={GROUP_SUB_TABS[activeTab]!}
             activeId={subTabs[activeTab]}
@@ -821,12 +879,12 @@ export function App() {
               (election?.mayorName || syncedProfile) ? (
                 <div className="hidden sm:flex items-center gap-1.5 text-[11px]">
                   {election?.mayorName && (
-                    <span className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-200">
+                    <span className="rounded-lg border border-amber-300/80 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-900 dark:border-amber-400/35 dark:bg-amber-500/15 dark:text-amber-200">
                       Mayor: {election.mayorName}
                     </span>
                   )}
                   {syncedProfile && (
-                    <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono font-semibold text-emerald-800 dark:border-emerald-400/25 dark:bg-emerald-500/10 dark:text-emerald-200">
+                    <span className="rounded-lg border border-emerald-300/80 bg-emerald-50 px-2.5 py-0.5 font-mono font-semibold text-emerald-900 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200">
                       {(syncedProfile.purse + syncedProfile.bankBalance) >= 1_000_000_000
                         ? `${((syncedProfile.purse + syncedProfile.bankBalance) / 1_000_000_000).toFixed(2)}B`
                         : `${((syncedProfile.purse + syncedProfile.bankBalance) / 1_000_000).toFixed(1)}M`}c
@@ -914,6 +972,27 @@ export function App() {
                 onRemoveRecentAccount={handleRemoveRecentAccount}
                 onManualRefresh={() => refreshSyncedProfile(true)}
                 onOpenWiki={setWikiTarget}
+                onOpenSkillDetail={openSkillDetail}
+              />
+            )}
+            {activeTab === 'grinding' && (
+              <GrindingHubView
+                activeSubTab={
+                  subTabs.grinding === 'collections' ||
+                  subTabs.grinding === 'slayers' ||
+                  subTabs.grinding === 'pets' ||
+                  subTabs.grinding === 'sblevel' ||
+                  subTabs.grinding === 'zones'
+                    ? subTabs.grinding
+                    : 'skills'
+                }
+                detailSlug={detailSlug}
+                onSelectDetail={selectDetailSlug}
+                assetMap={assetMap}
+                syncedProfile={syncedProfile}
+                election={election}
+                onOpenWiki={setWikiTarget}
+                onNavigateTab={navigateTo}
               />
             )}
             {activeTab === 'world' && subTabs.world === 'map' && (
@@ -929,11 +1008,7 @@ export function App() {
             {activeTab === 'world' && subTabs.world !== 'map' && (
               <EventsAndGuidesView
                 assetMap={assetMap}
-                forcedSubTab={
-                  subTabs.world === 'skills' || subTabs.world === 'collections' || subTabs.world === 'upgrades'
-                    ? subTabs.world
-                    : 'events'
-                }
+                forcedSubTab={subTabs.world === 'upgrades' ? 'upgrades' : 'events'}
                 onSwitchSubTab={(sub) => selectSubTab('world', sub)}
                 onOpenWiki={setWikiTarget}
                 onNavigateTab={navigateTo}
@@ -1034,6 +1109,16 @@ export function App() {
             )}
           </Suspense>
         </ErrorBoundary>
+
+        <footer className="mt-10 border-t border-slate-200/80 pt-4 pb-2 text-center text-[11px] text-slate-500 dark:border-slate-800/80 dark:text-slate-400">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+            <span className="font-semibold text-slate-700 dark:text-slate-300">SkyBlock Liquid Hub</span>
+            <span>Dữ liệu tham khảo Hypixel SkyBlock Wiki &amp; API Live</span>
+            <span>
+              Nhấn <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">Ctrl K</kbd> để tìm nhanh
+            </span>
+          </div>
+        </footer>
       </main>
 
       <CommandSearchModal

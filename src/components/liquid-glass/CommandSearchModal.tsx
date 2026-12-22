@@ -144,7 +144,7 @@ export function CommandSearchModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: -10 }}
             transition={{ duration: 0.15 }}
-            className="liquid-glass-surface relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl shadow-2xl"
+            className="liquid-glass-surface relative z-10 w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200/90 shadow-2xl dark:border-slate-700/80"
           >
             <div className="flex items-center gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-3.5">
               <Search className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-300" />
@@ -171,10 +171,10 @@ export function CommandSearchModal({
                   key={chip.id}
                   type="button"
                   onClick={() => setGroupFilter(chip.id)}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
                     groupFilter === chip.id
-                      ? 'bg-sky-600 text-white'
-                      : 'text-slate-600 hover:bg-slate-200/70 dark:text-zinc-300 dark:hover:bg-white/10'
+                      ? 'bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
+                      : 'text-slate-700 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-white/10'
                   }`}
                 >
                   {chip.label}

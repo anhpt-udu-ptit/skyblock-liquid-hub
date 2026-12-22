@@ -100,15 +100,27 @@ const FEATURE_PILLARS: Array<{
     ],
   },
   {
-    title: 'Đảo, Sự Kiện & Cày Cấp',
-    desc: 'Bản đồ Fairy Souls, lịch sự kiện, 12 Skills & 20 Collections cốt lõi.',
+    title: 'Cày Cấp Chuyên Sâu',
+    desc: 'Hướng dẫn từng chặng cho 12 Skills, 24 Collections, 6 Slayer, 19 Pet, SB Level & 15 Khu Vực.',
+    icon: Flame,
+    accent: 'text-orange-600 bg-orange-50 border-orange-200 dark:text-orange-300 dark:bg-orange-500/15 dark:border-orange-400/25',
+    links: [
+      { label: 'Kỹ Năng (12)', tab: 'skills' },
+      { label: 'Collections (24)', tab: 'collections' },
+      { label: 'Slayer (6 Boss)', tab: 'slayers' },
+      { label: 'Pet & Score', tab: 'pets' },
+      { label: 'SkyBlock Level', tab: 'sblevel' },
+      { label: 'Khu Vực (15)', tab: 'zones' },
+    ],
+  },
+  {
+    title: 'Đảo & Sự Kiện',
+    desc: 'Bản đồ Fairy Souls, lịch sự kiện trực tiếp & 8 hệ thống cốt lõi.',
     icon: Map,
     accent: 'text-violet-600 bg-violet-50 border-violet-200 dark:text-violet-300 dark:bg-violet-500/15 dark:border-violet-400/25',
     links: [
       { label: 'Bản Đồ & Souls', tab: 'map' },
       { label: 'Lịch Sự Kiện', tab: 'events' },
-      { label: 'Cày 12 Skills', tab: 'skills' },
-      { label: '20 Collections', tab: 'collections' },
       { label: 'Hệ Thống & Cơ Chế', tab: 'upgrades' },
     ],
   },
@@ -143,6 +155,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const [now, setNow] = useState(Date.now());
   const [copiedWarp, setCopiedWarp] = useState<string | null>(null);
+  const [showRankWarps, setShowRankWarps] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
   const rankCfg = RANK_CONFIGS[selectedRank];
 
@@ -170,7 +183,7 @@ export function DashboardView({
   const sbDate = getSkyBlockDate(now);
   const upcomingEvents = getUpcomingEvents(now);
   const nextEvent = upcomingEvents[0];
-  const events = upcomingEvents.slice(0, 4);
+  const events = upcomingEvents.slice(0, 6);
   const validCompletedCount = ROADMAP_STEPS.filter((s) => completedIds.has(s.id)).length;
   const progressPct = Math.min(100, Math.max(0, Math.round((validCompletedCount / ROADMAP_STEPS.length) * 100)));
 
@@ -182,11 +195,12 @@ export function DashboardView({
   const advisorBrain = loadAdvisorLearningState();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Vùng 1: Bento Trạng Thái Thực Tế */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         {/* Account & Rank Status */}
-        <LiquidGlassCard variant="elevated" className="p-5 sm:p-6 lg:col-span-5 flex flex-col justify-between gap-4">
+        <LiquidGlassCard variant="elevated" className="relative p-5 sm:p-6 lg:col-span-5 flex flex-col justify-between gap-4">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-sky-500 via-indigo-500 to-emerald-500" />
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <LiquidGlassBadge label={`${wikiCount.toLocaleString()} Wiki • ${itemsCount.toLocaleString()} Items`} tone="DIVINE" />
@@ -271,7 +285,7 @@ export function DashboardView({
             <div className="font-display text-lg font-bold text-slate-900 dark:text-white">
               Year {sbDate.year} • {sbDate.monthName} {sbDate.day}
             </div>
-            <div className="font-mono text-xs text-slate-500 dark:text-zinc-400">
+            <div className="font-mono text-xs text-slate-600 dark:text-slate-300">
               Giờ game: {sbDate.formattedTime}
             </div>
           </div>
@@ -345,40 +359,48 @@ export function DashboardView({
         </LiquidGlassCard>
       </div>
 
-      {/* Vùng 2: Bản Đồ Chức Năng Tinh Gọn (5 Trụ Cột — 1 Cú Nhấp Tới Mọi Công Cụ) */}
-      <section aria-label="Bản đồ chức năng nhanh" className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-            Truy cập nhanh toàn bộ chức năng
-          </h2>
-          <span className="text-xs text-slate-500 dark:text-zinc-400">
-            Mẹo: nhấn <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] dark:border-white/20 dark:bg-white/10">Ctrl K</kbd> để tìm mọi thứ
+      {/* Vùng 2: Bản Đồ 6 Phân Khu Chức Năng */}
+      <section aria-label="Bản đồ chức năng nhanh" className="space-y-3.5">
+        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+          <div>
+            <div className="ui-section-eyebrow">Bản đồ chức năng</div>
+            <h2 className="mt-0.5 font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
+              6 phân khu chính — truy cập 1 cú nhấp
+            </h2>
+          </div>
+          <span className="text-xs text-slate-600 dark:text-slate-400">
+            Mẹo: nhấn <kbd className="rounded border border-slate-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">Ctrl K</kbd> để tìm mọi thứ
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
           {FEATURE_PILLARS.map((pillar) => {
             const Icon = pillar.icon;
             return (
-              <LiquidGlassCard key={pillar.title} className="p-4 flex flex-col justify-between gap-3">
-                <div className="space-y-1.5">
-                  <div className={`inline-flex h-8 w-8 items-center justify-center rounded-xl border ${pillar.accent}`}>
-                    <Icon className="h-4 w-4" />
+              <LiquidGlassCard key={pillar.title} className="p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <div className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${pillar.accent}`}>
+                      <Icon className="h-4.5 w-4.5" />
+                    </div>
+                    <span className="font-mono text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                      {pillar.links.length} mục
+                    </span>
                   </div>
-                  <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                  <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
                     {pillar.title}
                   </h3>
-                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-zinc-400">
+                  <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                     {pillar.desc}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-1.5 border-t border-slate-200/70 pt-3 dark:border-slate-800/80">
                   {pillar.links.map((lk) => (
                     <button
                       key={lk.tab}
                       type="button"
                       onClick={() => onNavigateTab(lk.tab)}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 transition-colors hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200 dark:hover:border-sky-400/50 dark:hover:text-sky-200 cursor-pointer"
+                      className="rounded-lg border border-slate-200/90 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition-all hover:border-sky-400 hover:bg-sky-50 hover:text-sky-800 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:border-sky-400/60 dark:hover:bg-sky-500/15 dark:hover:text-sky-200 cursor-pointer"
                     >
                       {lk.label}
                     </button>
@@ -391,7 +413,23 @@ export function DashboardView({
       </section>
 
       {/* Vùng 3: Live Market Benchmarks */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <section aria-label="Chỉ báo thị trường live" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2 px-1">
+          <div>
+            <div className="ui-section-eyebrow">Thị trường Live</div>
+            <h2 className="mt-0.5 font-display text-lg font-bold text-slate-900 dark:text-white">
+              Chỉ báo giá Bazaar chuẩn
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateTab('market')}
+            className="text-xs font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+          >
+            Mở toàn bộ Bazaar &amp; AH →
+          </button>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <button
           type="button"
           onClick={() => onOpenWiki({ title: 'Booster Cookie', itemId: 'BOOSTER_COOKIE' })}
@@ -455,11 +493,12 @@ export function DashboardView({
           <div className="mt-2.5 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
             {recomb ? `${formatCoins(recomb.buyPrice)} coins` : 'Đang tải...'}
           </div>
-          <p className="mt-1 text-xs text-slate-500 dark:text-zinc-400">
+          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
             Chỉ nên dùng cho Talisman khi đã đạt ~600+ Magical Power.
           </p>
         </button>
-      </div>
+        </div>
+      </section>
 
       {/* Vùng 4: Daily Checklist + Upcoming Events */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -503,79 +542,88 @@ export function DashboardView({
         </LiquidGlassCard>
       </div>
 
-      {/* Rank Perks & Quick Warps */}
-      <LiquidGlassCard className="p-5 sm:p-6">
-        <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="flex flex-wrap items-center gap-2 font-display text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-              <span>Đặc Quyền &amp; Lệnh /warp Nhanh</span>
-              <span className={`rounded-full border px-2 py-0.5 text-xs ${rankCfg.badgeClass}`}>
-                {rankCfg.label}
-              </span>
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-600 dark:text-zinc-300">{rankCfg.summary}</p>
+      {/* Rank Perks & Quick Warps (Collapsible) */}
+      <LiquidGlassCard className="p-4 sm:p-5">
+        <button
+          type="button"
+          onClick={() => setShowRankWarps((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 text-left cursor-pointer"
+        >
+          <div className="flex flex-wrap items-center gap-2 font-display text-base font-bold text-slate-900 dark:text-white">
+            <ShieldCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            <span>Đặc Quyền &amp; Lệnh /warp Nhanh</span>
+            <span className={`rounded-full border px-2 py-0.5 text-xs ${rankCfg.badgeClass}`}>
+              {rankCfg.label}
+            </span>
           </div>
-        </div>
+          <span className="shrink-0 text-xs font-semibold text-sky-600 dark:text-sky-300">
+            {showRankWarps ? 'Thu gọn ▴' : 'Mở rộng ▾'}
+          </span>
+        </button>
 
-        <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
-          <div className="ui-well rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400">Wardrobe Slots</div>
-            <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
-              {rankCfg.wardrobeSlots} slots
+        {showRankWarps && (
+          <div className="mt-4 space-y-3.5 border-t border-slate-200/80 pt-3.5 dark:border-white/10">
+            <p className="text-xs text-slate-600 dark:text-zinc-300">{rankCfg.summary}</p>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
+              <div className="ui-well rounded-xl p-2.5">
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Wardrobe Slots</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  {rankCfg.wardrobeSlots} slots
+                </div>
+              </div>
+              <div className="ui-well rounded-xl p-2.5">
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Quick Craft</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  {rankCfg.quickCraft ? 'Đã mở' : 'Dùng Compactor'}
+                </div>
+              </div>
+              <div className="ui-well rounded-xl p-2.5">
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Epic Travel Scrolls</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  {rankCfg.epicTravelScrolls ? 'Mở toàn bộ' : 'Chỉ Rare'}
+                </div>
+              </div>
+              <div className="ui-well rounded-xl p-2.5">
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Runecrafting Cap</div>
+                <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
+                  Lv.{rankCfg.runecraftingCap}
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="ui-well rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400">Quick Craft</div>
-            <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
-              {rankCfg.quickCraft ? 'Đã mở' : 'Dùng Compactor'}
-            </div>
-          </div>
-          <div className="ui-well rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400">Epic Travel Scrolls</div>
-            <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
-              {rankCfg.epicTravelScrolls ? 'Mở toàn bộ' : 'Chỉ Rare'}
-            </div>
-          </div>
-          <div className="ui-well rounded-xl p-2.5">
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400">Runecrafting Cap</div>
-            <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
-              Lv.{rankCfg.runecraftingCap}
-            </div>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          {WARP_COMMANDS.map((w) => {
-            const locked = w.mvpPlusOnly && !rankCfg.epicTravelScrolls;
-            return (
-              <button
-                key={w.command}
-                type="button"
-                onClick={() => copyWarp(w.command)}
-                title={locked ? `${w.label} (Yêu cầu MVP+ trở lên)` : `Sao chép ${w.command} (${w.label})`}
-                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
-                  locked
-                    ? 'border-slate-200 bg-slate-100/70 text-slate-400 dark:border-white/5 dark:bg-white/[0.02] dark:text-zinc-500'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-200'
-                }`}
-              >
-                <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">{w.command}</span>
-                <span className="hidden sm:inline">• {w.label}</span>
-                {w.mvpPlusOnly && (
-                  <span className="rounded bg-cyan-100 px-1 text-[9px] font-bold text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300">
-                    MVP+
-                  </span>
-                )}
-                {copiedWarp === w.command ? (
-                  <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <Copy className="h-3 w-3 opacity-60" />
-                )}
-              </button>
-            );
-          })}
-        </div>
+            <div className="flex flex-wrap gap-1.5">
+              {WARP_COMMANDS.map((w) => {
+                const locked = w.mvpPlusOnly && !rankCfg.epicTravelScrolls;
+                return (
+                  <button
+                    key={w.command}
+                    type="button"
+                    onClick={() => copyWarp(w.command)}
+                    title={locked ? `${w.label} (Yêu cầu MVP+ trở lên)` : `Sao chép ${w.command} (${w.label})`}
+                    className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition-colors cursor-pointer ${
+                      locked
+                        ? 'border-slate-200 bg-slate-100/70 text-slate-400 dark:border-white/5 dark:bg-white/[0.02] dark:text-zinc-500'
+                        : 'border-slate-200 bg-white text-slate-800 hover:border-sky-400 dark:border-white/15 dark:bg-white/[0.05] dark:text-zinc-200'
+                    }`}
+                  >
+                    <span className="font-mono font-semibold text-sky-700 dark:text-sky-300">{w.command}</span>
+                    <span className="hidden sm:inline">• {w.label}</span>
+                    {w.mvpPlusOnly && (
+                      <span className="rounded bg-cyan-100 px-1 text-[9px] font-bold text-cyan-800 dark:bg-cyan-500/20 dark:text-cyan-300">
+                        MVP+
+                      </span>
+                    )}
+                    {copiedWarp === w.command ? (
+                      <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3 opacity-60" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </LiquidGlassCard>
     </div>
   );
