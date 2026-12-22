@@ -15,23 +15,25 @@ import {
   analyzeOrderBookMicrostructure,
   forecastPriceHolt,
   getPosteriorReliability,
+  loadBazaarSnapshots,
+  recordBazaarSnapshot,
+  saveBazaarSnapshots,
   summarizeFlipBrain,
+  type BazaarSnapshotEntry,
   type FlipBrainSummary,
   type FlipLearningState,
   type PendingFlipHypothesis,
 } from './aiSelfLearning.ts';
+import type { SyncedPlayerProfile } from './playerApi.ts';
+
+export { loadBazaarSnapshots, recordBazaarSnapshot, saveBazaarSnapshots };
+export type { BazaarSnapshotEntry };
 
 export type FlipRiskProfile = 'safe' | 'balanced' | 'aggressive';
 export type AiSignal = 'STRONG_BUY' | 'BUY' | 'WATCH' | 'AVOID';
 export type FlipStrategy = 'all' | 'order' | 'craft' | 'npc-safe';
 export type StrategyType = 'ORDER_FLIP' | 'CRAFT_FLIP' | 'NPC_FLOOR';
 export type UndercutRisk = 'LOW' | 'MEDIUM' | 'HIGH';
-
-export interface BazaarSnapshotEntry {
-  ts: number;
-  // [topBuyOrder, topSellOffer, buyVolume, sellVolume]
-  items: Record<string, [number, number, number, number]>;
-}
 
 export interface ItemMomentum {
   buyDeltaPct: number;
@@ -50,6 +52,7 @@ export interface CraftFlipRecipeInfo {
   label: string;
   collectionReq: CraftCollectionRequirement | null;
   collectionCheck: CraftCollectionCheck;
+  isChainCraft?: boolean;
 }
 
 export interface AiFlipOptions {
@@ -92,6 +95,8 @@ export interface AiFlipCandidate extends BazaarFlipCandidate {
   volatilityPct: number;
   winProbabilityPct: number;
   learnedScoreDelta: number;
+  ensembleVotes: number;
+  ensembleBadges: string[];
   scoreBreakdown: {
     profit: number;
     liquidity: number;
@@ -141,70 +146,135 @@ export interface AiFlipPlan {
   };
 }
 
-const SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v2';
-const LEGACY_SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v1';
-const MAX_SNAPSHOTS = 24;
+function computeEnsembleVoting(params: {
+  forecastRoi15mPct: number;
+  roiPct: number;
+  slopePctPerMin: number;
+  valueOk: boolean;
+  spoofTrapDetected: boolean;
+  obi: number;
+  posteriorWinProb: number;
+}): { votes: number; badges: string[]; scoreDelta: number; winProbDelta: number } {
+  let votes = 0;
+  const badges: string[] = [];
 
-export function loadBazaarSnapshots(): BazaarSnapshotEntry[] {
-  try {
-    if (typeof window === 'undefined') return [];
-    const raw =
-      window.localStorage?.getItem(SNAPSHOT_STORAGE_KEY) ||
-      window.sessionStorage?.getItem(LEGACY_SNAPSHOT_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter((s) => s && typeof s.ts === 'number' && s.items && typeof s.items === 'object')
-      .slice(-MAX_SNAPSHOTS);
-  } catch {
-    return [];
+  if (params.forecastRoi15mPct >= Math.max(1.2, params.roiPct * 0.65) && params.slopePctPerMin >= -0.05) {
+    votes++;
+    badges.push('Holt ↗');
   }
+  if (params.valueOk) {
+    votes++;
+    badges.push('Giá trị thực');
+  }
+  if (!params.spoofTrapDetected && params.obi >= -0.05 && params.posteriorWinProb >= 0.54) {
+    votes++;
+    badges.push('L2+Bayes');
+  }
+
+  let scoreDelta = 0;
+  let winProbDelta = 0;
+  if (votes === 3) {
+    scoreDelta = 7;
+    winProbDelta = 5;
+  } else if (votes === 2) {
+    scoreDelta = 3;
+    winProbDelta = 2;
+  } else if (votes === 0) {
+    scoreDelta = -9;
+    winProbDelta = -6;
+  }
+  return { votes, badges, scoreDelta, winProbDelta };
 }
 
-export function saveBazaarSnapshots(history: BazaarSnapshotEntry[]): void {
-  try {
-    if (typeof window === 'undefined') return;
-    const payload = JSON.stringify(history.slice(-MAX_SNAPSHOTS));
-    if (window.localStorage) {
-      window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, payload);
-    } else if (window.sessionStorage) {
-      window.sessionStorage.setItem(LEGACY_SNAPSHOT_STORAGE_KEY, payload);
-    }
-  } catch {
-    // ignore quota errors
-  }
+export interface AutopilotConfig {
+  budget: number;
+  maxSlots: number;
+  riskProfile: FlipRiskProfile;
+  strategy: FlipStrategy;
+  rationale: string;
 }
 
-export function recordBazaarSnapshot(
+export function computeAutopilotConfig(
   bazaar: Record<string, BazaarProduct>,
-  existingHistory: BazaarSnapshotEntry[] = [],
-  nowTs: number = Date.now()
-): BazaarSnapshotEntry[] {
-  const entries = Object.values(bazaar);
-  if (entries.length === 0) return existingHistory;
+  syncedProfile: SyncedPlayerProfile | null | undefined,
+  election?: ElectionData | null,
+  learningState?: FlipLearningState
+): AutopilotConfig {
+  const totalLiquid = syncedProfile ? Math.max(0, syncedProfile.purse + syncedProfile.bankBalance) : 0;
+  const rawBudget = totalLiquid > 0 ? Math.floor(totalLiquid * 0.85) : 10_000_000;
+  const budget = Math.max(50_000, Math.round(rawBudget / 10_000) * 10_000);
 
-  const last = existingHistory[existingHistory.length - 1];
-  if (last && nowTs - last.ts < 10_000) {
-    return existingHistory;
+  const maxSlots =
+    budget >= 200_000_000
+      ? 5
+      : budget >= 50_000_000
+      ? 4
+      : budget >= 5_000_000
+      ? 3
+      : budget >= 1_000_000
+      ? 2
+      : 1;
+
+  const sample = Object.values(bazaar)
+    .filter((p) => p.buyMovingWeek > 50_000 && p.topBuyOrder > 0 && p.topSellOffer > 0)
+    .slice(0, 60);
+  const manipCount = sample.filter((p) => p.buyOrders < 3 || p.sellOrders < 3).length;
+  const isVolatile = sample.length >= 10 && manipCount / sample.length >= 0.22;
+
+  const brain = summarizeFlipBrain(learningState);
+  let riskProfile: FlipRiskProfile = 'balanced';
+  if (isVolatile || budget < 1_000_000) riskProfile = 'safe';
+  else if (brain.totalSamplesLearned >= 10 && brain.winRatePct >= 62 && budget >= 25_000_000) {
+    riskProfile = 'aggressive';
   }
 
-  const items: Record<string, [number, number, number, number]> = {};
-  for (const p of entries) {
-    if (p.topBuyOrder > 0 && p.topSellOffer > 0) {
-      items[p.id] = [
-        Math.round(p.topBuyOrder * 10) / 10,
-        Math.round(p.topSellOffer * 10) / 10,
-        Math.round(p.buyVolume),
-        Math.round(p.sellVolume),
-      ];
-    }
-  }
-  if (Object.keys(items).length === 0) return existingHistory;
+  let strategy: FlipStrategy = 'all';
+  if (budget < 500_000) strategy = 'npc-safe';
+  else if (isVolatile && budget < 10_000_000) strategy = 'npc-safe';
 
-  const next = [...existingHistory, { ts: nowTs, items }];
-  return next.length > MAX_SNAPSHOTS ? next.slice(next.length - MAX_SNAPSHOTS) : next;
+  const mayorNote = election?.mayorName ? ` • Mayor ${election.mayorName}` : '';
+  const rationale = syncedProfile
+    ? `Tự lấy 85% Purse+Bank (${Math.round(budget).toLocaleString('en-US')}c), ${maxSlots} slot, chế độ ${
+        riskProfile === 'safe' ? 'An toàn' : riskProfile === 'aggressive' ? 'Tấn công' : 'Cân bằng'
+      }${isVolatile ? ' (thị trường biến động)' : ''}${mayorNote}.`
+    : `Chưa sync IGN → dùng vốn mẫu 10M, ${maxSlots} slot, chế độ ${
+        riskProfile === 'safe' ? 'An toàn' : 'Cân bằng'
+      }${mayorNote}.`;
+
+  return { budget, maxSlots, riskProfile, strategy, rationale };
 }
+
+const CHAIN_CRAFT_RULES: Array<{
+  inputId: string;
+  outputId: string;
+  qty: number;
+  label: string;
+  collection: CraftCollectionRequirement;
+}> = [
+  { inputId: 'DIAMOND', outputId: 'ENCHANTED_DIAMOND_BLOCK', qty: 25600, label: 'Diamond → E.Diamond → Block', collection: { collectionId: 'DIAMOND', collectionName: 'Diamond', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'GOLD_INGOT', outputId: 'ENCHANTED_GOLD_BLOCK', qty: 25600, label: 'Gold → E.Gold → Block', collection: { collectionId: 'GOLD_INGOT', collectionName: 'Gold Ingot', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'IRON_INGOT', outputId: 'ENCHANTED_IRON_BLOCK', qty: 25600, label: 'Iron → E.Iron → Block', collection: { collectionId: 'IRON_INGOT', collectionName: 'Iron Ingot', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'COAL', outputId: 'ENCHANTED_COAL_BLOCK', qty: 25600, label: 'Coal → E.Coal → Block', collection: { collectionId: 'COAL', collectionName: 'Coal', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'REDSTONE', outputId: 'ENCHANTED_REDSTONE_BLOCK', qty: 25600, label: 'Redstone → E.Redstone → Block', collection: { collectionId: 'REDSTONE', collectionName: 'Redstone', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'INK_SACK:4', outputId: 'ENCHANTED_LAPIS_LAZULI_BLOCK', qty: 25600, label: 'Lapis → E.Lapis → Block', collection: { collectionId: 'INK_SACK:4', collectionName: 'Lapis Lazuli', requiredTier: 7, requiredAmount: 10000 } },
+  { inputId: 'EMERALD', outputId: 'ENCHANTED_EMERALD_BLOCK', qty: 25600, label: 'Emerald → E.Emerald → Block', collection: { collectionId: 'EMERALD', collectionName: 'Emerald', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'QUARTZ', outputId: 'ENCHANTED_QUARTZ_BLOCK', qty: 25600, label: 'Quartz → E.Quartz → Block', collection: { collectionId: 'QUARTZ', collectionName: 'Nether Quartz', requiredTier: 6, requiredAmount: 10000 } },
+  { inputId: 'SLIME_BALL', outputId: 'ENCHANTED_SLIME_BLOCK', qty: 25600, label: 'Slime → E.Slime → Block', collection: { collectionId: 'SLIME_BALL', collectionName: 'Slimeball', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'SUGAR_CANE', outputId: 'ENCHANTED_SUGAR_CANE', qty: 25600, label: 'Sugar Cane → E.Sugar → E.Cane', collection: { collectionId: 'SUGAR_CANE', collectionName: 'Sugar Cane', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'POTATO_ITEM', outputId: 'ENCHANTED_BAKED_POTATO', qty: 25600, label: 'Potato → E.Potato → Baked', collection: { collectionId: 'POTATO_ITEM', collectionName: 'Potato', requiredTier: 7, requiredAmount: 15000 } },
+  { inputId: 'MELON', outputId: 'ENCHANTED_MELON_BLOCK', qty: 25600, label: 'Melon → E.Melon → Block', collection: { collectionId: 'MELON', collectionName: 'Melon', requiredTier: 6, requiredAmount: 25000 } },
+  { inputId: 'PUMPKIN', outputId: 'POLISHED_PUMPKIN', qty: 25600, label: 'Pumpkin → E.Pumpkin → Polished', collection: { collectionId: 'PUMPKIN', collectionName: 'Pumpkin', requiredTier: 10, requiredAmount: 100000 } },
+  { inputId: 'NETHER_STALK', outputId: 'MUTANT_NETHER_STALK', qty: 25600, label: 'Nether Wart → E.Wart → Mutant', collection: { collectionId: 'NETHER_STALK', collectionName: 'Nether Wart', requiredTier: 12, requiredAmount: 250000 } },
+  { inputId: 'CACTUS', outputId: 'ENCHANTED_CACTUS', qty: 25600, label: 'Cactus → E.Green → E.Cactus', collection: { collectionId: 'CACTUS', collectionName: 'Cactus', requiredTier: 8, requiredAmount: 25000 } },
+  { inputId: 'BONE', outputId: 'ENCHANTED_BONE_BLOCK', qty: 25600, label: 'Bone → E.Bone → Block', collection: { collectionId: 'BONE', collectionName: 'Bone', requiredTier: 10, requiredAmount: 100000 } },
+  { inputId: 'ROUGH_RUBY_GEM', outputId: 'FINE_RUBY_GEM', qty: 6400, label: 'Rough → Flawed → Fine Ruby', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ROUGH_AMBER_GEM', outputId: 'FINE_AMBER_GEM', qty: 6400, label: 'Rough → Flawed → Fine Amber', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ROUGH_AMETHYST_GEM', outputId: 'FINE_AMETHYST_GEM', qty: 6400, label: 'Rough → Flawed → Fine Amethyst', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ROUGH_JADE_GEM', outputId: 'FINE_JADE_GEM', qty: 6400, label: 'Rough → Flawed → Fine Jade', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ROUGH_SAPPHIRE_GEM', outputId: 'FINE_SAPPHIRE_GEM', qty: 6400, label: 'Rough → Flawed → Fine Sapphire', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ROUGH_TOPAZ_GEM', outputId: 'FINE_TOPAZ_GEM', qty: 6400, label: 'Rough → Flawed → Fine Topaz', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+  { inputId: 'ROUGH_JASPER_GEM', outputId: 'FINE_JASPER_GEM', qty: 6400, label: 'Rough → Flawed → Fine Jasper', collection: { collectionId: 'GEMSTONE_COLLECTION', collectionName: 'Gemstone', requiredTier: 5, requiredAmount: 5000 } },
+];
 
 export function computeItemMomentum(
   id: string,
@@ -737,11 +807,24 @@ export function predictAiBazaarFlips(
     if (isManipulated) aiScore -= 28;
     if (stabilityScore < weights.minStability) aiScore -= 12;
 
-    // Self-learning & L2 microstructure adjustments
+    // Self-learning, L2 microstructure & 3-Model Ensemble adjustments
+    const forecastBearish = momentum.sampleCount >= 2 && forecastRoi15mPct <= 0 && strategyType !== 'NPC_FLOOR';
+    const ensemble = computeEnsembleVoting({
+      forecastRoi15mPct,
+      roiPct,
+      slopePctPerMin: holt.slopePctPerMin,
+      valueOk:
+        strategyType === 'NPC_FLOOR' ||
+        (p.buyPrice > 0 && sellOfferPrice <= p.buyPrice * 1.06 && roiPct >= 1.5 && !isManipulated),
+      spoofTrapDetected: micro.spoofTrapDetected,
+      obi: micro.obi,
+      posteriorWinProb: posterior.posteriorWinProb,
+    });
+
     aiScore += posterior.learnedScoreDelta;
     aiScore += Math.round(micro.obi * 5);
+    aiScore += ensemble.scoreDelta;
     if (micro.spoofTrapDetected && strategyType !== 'NPC_FLOOR') aiScore -= 22;
-    const forecastBearish = momentum.sampleCount >= 2 && forecastRoi15mPct <= 0 && strategyType !== 'NPC_FLOOR';
     if (forecastBearish) aiScore -= 12;
 
     aiScore = clamp(Math.round(aiScore), 0, 100);
@@ -767,7 +850,8 @@ export function predictAiBazaarFlips(
         confidencePct * 0.45 +
           posterior.posteriorWinProb * 100 * 0.4 +
           (micro.spoofTrapDetected ? -18 : 8) +
-          micro.obi * 6 -
+          micro.obi * 6 +
+          ensemble.winProbDelta -
           Math.min(12, holt.volatilityPct * 1.5)
       ),
       12,
@@ -848,6 +932,8 @@ export function predictAiBazaarFlips(
       volatilityPct: holt.volatilityPct,
       winProbabilityPct,
       learnedScoreDelta: posterior.learnedScoreDelta,
+      ensembleVotes: ensemble.votes,
+      ensembleBadges: ensemble.badges,
       scoreBreakdown: {
         profit: profitScore,
         liquidity: liquidityScore,
@@ -875,8 +961,21 @@ export function predictCraftArbitrageFlips(
   const q = (options.searchQuery || '').trim().toLowerCase();
 
   const out: AiFlipCandidate[] = [];
+  const oneHopRoiByOutput = new Map<string, number>();
 
-  for (const rule of CRAFT_FLIP_RULES) {
+  const combinedRules: Array<{
+    inputId: string;
+    outputId: string;
+    qty: number;
+    label: string;
+    collection?: CraftCollectionRequirement;
+    isChainCraft: boolean;
+  }> = [
+    ...CRAFT_FLIP_RULES.map((r) => ({ ...r, isChainCraft: false })),
+    ...CHAIN_CRAFT_RULES.map((r) => ({ ...r, isChainCraft: true })),
+  ];
+
+  for (const rule of combinedRules) {
     const input = bazaar[rule.inputId];
     const output = bazaar[rule.outputId];
     if (!input || !output) continue;
@@ -907,7 +1006,7 @@ export function predictCraftArbitrageFlips(
     }
 
     const inputUnitPrice = input.topBuyOrder + 0.1;
-    const buyOrderPrice = inputUnitPrice * rule.qty; // total cost per 1 crafted output
+    const buyOrderPrice = inputUnitPrice * rule.qty;
     const rawNpcPrice = liveItems?.get(rule.outputId)?.npcSellPrice ?? null;
     const npcSellPrice = rawNpcPrice != null && rawNpcPrice > 0 ? rawNpcPrice : null;
 
@@ -921,6 +1020,13 @@ export function predictCraftArbitrageFlips(
 
     const roiPct = (profitPerUnit / buyOrderPrice) * 100;
     if (roiPct < 1.2 || roiPct > 250) continue;
+
+    if (!rule.isChainCraft) {
+      oneHopRoiByOutput.set(rule.outputId, Math.max(oneHopRoiByOutput.get(rule.outputId) ?? 0, roiPct));
+    } else {
+      const prevOneHop = oneHopRoiByOutput.get(rule.outputId);
+      if (prevOneHop !== undefined && roiPct < prevOneHop + 1.5) continue;
+    }
 
     const maxAffordableQty = Math.floor(options.budget / buyOrderPrice);
     if (maxAffordableQty < 1) continue;
@@ -988,10 +1094,22 @@ export function predictCraftArbitrageFlips(
       (instantCraftProfit > 0 ? 10 : 0) +
       (npcFloorProtected ? 5 : 0);
 
+    const ensemble = computeEnsembleVoting({
+      forecastRoi15mPct,
+      roiPct,
+      slopePctPerMin: holt.slopePctPerMin,
+      valueOk: (instantCraftProfit > 0 || roiPct >= 3.0) && !isManipulated,
+      spoofTrapDetected: micro.spoofTrapDetected,
+      obi: micro.obi,
+      posteriorWinProb: posterior.posteriorWinProb,
+    });
+
     if (isManipulated) aiScore -= 28;
     if (collectionCheck.status === 'LOCKED') aiScore -= 15;
     aiScore += posterior.learnedScoreDelta;
     aiScore += Math.round(micro.obi * 4);
+    aiScore += ensemble.scoreDelta;
+    if (rule.isChainCraft) aiScore += 4;
     if (micro.spoofTrapDetected) aiScore -= 20;
     aiScore = clamp(Math.round(aiScore), 0, 100);
 
@@ -1001,7 +1119,9 @@ export function predictCraftArbitrageFlips(
     else if (aiScore >= 38) signal = 'WATCH';
 
     const reasons: string[] = [
-      `Craft-Flip: ${rule.qty}× ${inputName} → ${displayName} (+${roiPct.toFixed(1)}% lãi ròng + Carpentry XP).`,
+      rule.isChainCraft
+        ? `Chuỗi 2 tầng: ${rule.qty.toLocaleString('en-US')}× ${inputName} → ${displayName} (+${roiPct.toFixed(1)}% lãi ròng + Carpentry XP).`
+        : `Craft-Flip: ${rule.qty}× ${inputName} → ${displayName} (+${roiPct.toFixed(1)}% lãi ròng + Carpentry XP).`,
     ];
     if (instantCraftProfit > 0) {
       reasons.push(`Có thể Insta-buy nguyên liệu craft bán lời ngay (+${Math.round(instantCraftProfit).toLocaleString('en-US')}c/món)!`);
@@ -1024,7 +1144,8 @@ export function predictCraftArbitrageFlips(
         confidencePct * 0.45 +
           posterior.posteriorWinProb * 100 * 0.4 +
           (micro.spoofTrapDetected ? -18 : 8) +
-          micro.obi * 5 -
+          micro.obi * 5 +
+          ensemble.winProbDelta -
           Math.min(12, holt.volatilityPct * 1.5)
       ),
       12,
@@ -1067,6 +1188,8 @@ export function predictCraftArbitrageFlips(
       volatilityPct: holt.volatilityPct,
       winProbabilityPct,
       learnedScoreDelta: posterior.learnedScoreDelta,
+      ensembleVotes: ensemble.votes,
+      ensembleBadges: ensemble.badges,
       scoreBreakdown: {
         profit: profitScore,
         liquidity: liquidityScore,
@@ -1083,6 +1206,7 @@ export function predictCraftArbitrageFlips(
         label: rule.label,
         collectionReq: rule.collection ?? null,
         collectionCheck,
+        isChainCraft: rule.isChainCraft,
       },
     });
   }
@@ -1169,14 +1293,21 @@ export function buildAiFlipPlan(
     usedIds.add(c.id);
   }
 
-  const scoreSum = pool.reduce((acc, it) => acc + Math.max(1, it.aiScore), 0);
+  // Fractional Kelly + Sharpe Volatility-Adjusted capital sizing
+  const kellyWeights = pool.map((it) => {
+    const winEdge = Math.max(0.08, 2 * (it.winProbabilityPct / 100) - 1);
+    const consensusMult = 1 + (it.ensembleVotes ?? 1) * 0.1;
+    const volPenalty = 1 + (it.volatilityPct ?? 0) * 0.12;
+    return (Math.max(1, it.aiScore) * winEdge * consensusMult) / volPenalty;
+  });
+  const weightSum = kellyWeights.reduce((acc, w) => acc + w, 0);
   let remaining = Math.max(0, options.budget);
   const allocations: AiFlipAllocation[] = [];
 
   for (let i = 0; i < pool.length; i++) {
     const item = pool[i];
     if (remaining < item.buyOrderPrice) continue;
-    const rawWeight = scoreSum > 0 ? Math.max(1, item.aiScore) / scoreSum : 1 / pool.length;
+    const rawWeight = weightSum > 0 ? kellyWeights[i] / weightSum : 1 / pool.length;
     const targetCoins = i === pool.length - 1 ? remaining : Math.min(remaining, options.budget * rawWeight);
     const maxCap = item.strategyType === 'CRAFT_FLIP' ? 1280 : 71680;
     const maxByFlow = Math.max(1, Math.min(maxCap, Math.floor(item.hourlyFlow * 1.5)));

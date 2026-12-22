@@ -25,6 +25,7 @@ import { formatCoins, type BazaarProduct, type ElectionData, type LiveItemMeta }
 import { computeBazaarFlips, parseBudgetInput } from '../lib/bazaarFlip';
 import {
   buildAiFlipPlan,
+  computeAutopilotConfig,
   loadBazaarSnapshots,
   recordBazaarSnapshot,
   saveBazaarSnapshots,
@@ -35,12 +36,19 @@ import {
   type FlipStrategy,
 } from '../lib/bazaarAiPredictor';
 import {
+  addTrackedPosition,
+  closeTrackedPositionAndLearn,
   evaluateAndLearnFromMarket,
+  evaluateTrackedPositions,
   loadFlipLearningState,
+  loadTrackedPositions,
   recordUserFlipFeedback,
+  removeTrackedPosition,
   resetFlipLearningState,
   saveFlipLearningState,
+  saveTrackedPositions,
   type FlipLearningState,
+  type TrackedFlipPosition,
 } from '../lib/aiSelfLearning';
 import {
   formatCollectionTier,
@@ -200,9 +208,99 @@ export function CalculatorsView({
   const [aiStrategy, setAiStrategy] = useState<FlipStrategy>('all');
   const [aiMaxSlots, setAiMaxSlots] = useState<number>(3);
   const [aiSearch, setAiSearch] = useState<string>('');
+  const [aiAutopilot, setAiAutopilot] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('skyblock_ai_autopilot_v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+  const [trackedPositions, setTrackedPositions] = useState<TrackedFlipPosition[]>(() =>
+    loadTrackedPositions()
+  );
   const [bzSnapshots, setBzSnapshots] = useState<BazaarSnapshotEntry[]>(() => loadBazaarSnapshots());
   const [flipBrain, setFlipBrain] = useState<FlipLearningState>(() => loadFlipLearningState());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('skyblock_ai_autopilot_v1', aiAutopilot ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [aiAutopilot]);
+
+  useEffect(() => {
+    const onBrainUpdate = () => {
+      setBzSnapshots(loadBazaarSnapshots());
+      setFlipBrain(loadFlipLearningState());
+    };
+    window.addEventListener('skyblock-ai-brain-updated', onBrainUpdate);
+    return () => window.removeEventListener('skyblock-ai-brain-updated', onBrainUpdate);
+  }, []);
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null);
+  const showToast = (label: string) => {
+    setFeedbackToast(label);
+    if (feedbackTimerRef.current !== null) window.clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedbackToast(null);
+      feedbackTimerRef.current = null;
+    }, 2400);
+  };
+
+  const handleTrackFlip = (alloc: AiFlipAllocation) => {
+    const { item } = alloc;
+    const pos: TrackedFlipPosition = {
+      id: `${item.strategyType}:${item.id}`,
+      itemId: item.id,
+      displayName: item.displayName,
+      strategyType: item.strategyType,
+      itemFamily: item.itemFamily,
+      qty: alloc.qty,
+      entryBuyPrice: item.buyOrderPrice,
+      targetSellPrice: item.sellOfferPrice,
+      npcSellPrice: item.npcSellPrice,
+      craftInputId: item.craftRecipe?.inputId,
+      craftInputQty: item.craftRecipe?.inputQty,
+      createdAt: Date.now(),
+      features: {
+        profit: item.scoreBreakdown.profit / 100,
+        liquidity: item.scoreBreakdown.liquidity / 100,
+        stability: item.scoreBreakdown.stability / 100,
+        speed: item.scoreBreakdown.speed / 100,
+        safety: item.scoreBreakdown.safety / 100,
+        momentum: Math.max(0, Math.min(1, 0.5 + item.momentum.sellDeltaPct / 20)),
+      },
+    };
+    setTrackedPositions((prev) => {
+      const next = addTrackedPosition(prev, pos);
+      saveTrackedPositions(next);
+      return next;
+    });
+    showToast(`Đã theo dõi lệnh: ${item.displayName} (×${alloc.qty.toLocaleString('en-US')})`);
+  };
+
+  const handleCloseTrackedAndLearn = (pos: TrackedFlipPosition) => {
+    const res = closeTrackedPositionAndLearn(flipBrain, pos, bazaar, taxRate);
+    setFlipBrain(res.nextState);
+    saveFlipLearningState(res.nextState);
+    setTrackedPositions((prev) => {
+      const next = removeTrackedPosition(prev, pos.id);
+      saveTrackedPositions(next);
+      return next;
+    });
+    showToast(
+      `AI đã tự học từ ${pos.displayName}: ${res.realizedProfit >= 0 ? '+' : ''}${formatCoins(res.realizedProfit)} (${res.realizedRoiPct}%) • Thế hệ #${res.nextState.generation}`
+    );
+  };
+
+  const handleRemoveTracked = (id: string) => {
+    setTrackedPositions((prev) => {
+      const next = removeTrackedPosition(prev, id);
+      saveTrackedPositions(next);
+      return next;
+    });
+  };
   const lastEvaluatedBzTsRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
   const [copiedPlanId, setCopiedPlanId] = useState<string | null>(null);
@@ -335,6 +433,35 @@ export function CalculatorsView({
 
   // 4. MP Recommender
   const [currentMp, setCurrentMp] = useState<number>(150);
+
+  // Auto-sync MP & Minion Slots when live profile updates
+  useEffect(() => {
+    if (!syncedProfile) return;
+    if (syncedProfile.magicalPower > 0) setCurrentMp(syncedProfile.magicalPower);
+    if (syncedProfile.uniqueMinionsCount > 0) {
+      setMinionSlots(Math.max(5, Math.min(31, Math.floor(syncedProfile.uniqueMinionsCount))));
+    }
+  }, [syncedProfile]);
+
+  const autopilotConfig = useMemo(
+    () => computeAutopilotConfig(bazaar, syncedProfile, election, flipBrain),
+    [bazaar, syncedProfile, election, flipBrain]
+  );
+
+  useEffect(() => {
+    if (!aiAutopilot) return;
+    setBudget(autopilotConfig.budget);
+    setBudgetInput(String(autopilotConfig.budget));
+    setBudgetError(null);
+    setAiMaxSlots(autopilotConfig.maxSlots);
+    setAiRiskProfile(autopilotConfig.riskProfile);
+    setAiStrategy(autopilotConfig.strategy);
+  }, [aiAutopilot, autopilotConfig.budget, autopilotConfig.maxSlots, autopilotConfig.riskProfile, autopilotConfig.strategy]);
+
+  const evaluatedPositions = useMemo(
+    () => evaluateTrackedPositions(trackedPositions, bazaar, taxRate),
+    [trackedPositions, bazaar, taxRate]
+  );
 
   // 5. Damage Calculator
   const [weaponDmg, setWeaponDmg] = useState<number>(180);
@@ -839,7 +966,10 @@ export function CalculatorsView({
                     type="text"
                     inputMode="decimal"
                     value={budgetInput}
-                    onChange={(e) => handleBudgetChange(e.target.value)}
+                    onChange={(e) => {
+                    setAiAutopilot(false);
+                    handleBudgetChange(e.target.value);
+                  }}
                     onBlur={commitBudgetInput}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
@@ -868,7 +998,10 @@ export function CalculatorsView({
                   <CustomSelect
                     className="mt-1.5"
                     value={aiRiskProfile}
-                    onChange={(v) => setAiRiskProfile(v as FlipRiskProfile)}
+                    onChange={(v) => {
+                      setAiAutopilot(false);
+                      setAiRiskProfile(v as FlipRiskProfile);
+                    }}
                     options={[
                       { value: 'safe', label: 'An toàn (thanh khoản cao, ổn định)' },
                       { value: 'balanced', label: 'Cân bằng (lãi/giờ & an toàn)' },
@@ -886,7 +1019,10 @@ export function CalculatorsView({
                   <CustomSelect
                     className="mt-1.5"
                     value={aiMaxSlots}
-                    onChange={(v) => setAiMaxSlots(Number(v))}
+                    onChange={(v) => {
+                      setAiAutopilot(false);
+                      setAiMaxSlots(Number(v));
+                    }}
                     options={[
                       { value: 1, label: '1 mặt hàng (tập trung vốn)' },
                       { value: 2, label: '2 mặt hàng (tập trung gọn)' },
@@ -915,7 +1051,119 @@ export function CalculatorsView({
                 </div>
               </div>
               {renderLevelFilterBar(aiPlan.filteredByLevelCount, aiPlan.filteredByCollectionCount)}
+              {/* Autonomous AI Autopilot Control Strip */}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200/80 bg-sky-50/70 px-3 py-2 text-xs dark:border-sky-400/25 dark:bg-sky-500/10">
+                <div className="flex flex-wrap items-center gap-2 text-sky-900 dark:text-sky-100">
+                  <button
+                    type="button"
+                    onClick={() => setAiAutopilot((v) => !v)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer transition-colors ${
+                      aiAutopilot
+                        ? 'bg-sky-600 text-white hover:bg-sky-700'
+                        : 'border border-slate-300 bg-white text-slate-700 hover:border-sky-400 dark:border-white/20 dark:bg-black/30 dark:text-zinc-200'
+                    }`}
+                  >
+                    {aiAutopilot ? '⚡ AI Autopilot: BẬT' : 'AI Autopilot: Thủ công'}
+                  </button>
+                  <span className="text-[11px] text-slate-700 dark:text-zinc-300">
+                    {autopilotConfig.rationale}
+                  </span>
+                </div>
+                {!aiAutopilot && (
+                  <button
+                    type="button"
+                    onClick={() => setAiAutopilot(true)}
+                    className="text-[11px] font-semibold text-sky-700 hover:underline dark:text-sky-300 cursor-pointer"
+                  >
+                    Bật lại tự động 100%
+                  </button>
+                )}
+              </div>
             </LiquidGlassCard>
+
+            {/* Autonomous Live Flip Position Tracker */}
+            {evaluatedPositions.length > 0 && (
+              <LiquidGlassCard className="p-4 space-y-2.5 border-emerald-200/80 dark:border-emerald-400/25">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                    Bảng Theo Dõi Lệnh Đang Treo &amp; Tự Học PnL ({evaluatedPositions.length})
+                  </h3>
+                  <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Tự động phát hiện đè giá / chốt lời theo Bazaar live
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-3">
+                  {evaluatedPositions.map((ev) => {
+                    const statusStyle =
+                      ev.status === 'READY_TO_PROFIT'
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200'
+                        : ev.status === 'STOP_LOSS_WARN'
+                        ? 'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-400/35 dark:bg-rose-500/15 dark:text-rose-200'
+                        : ev.status === 'UNDERCUT_BUY'
+                        ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-400/35 dark:bg-amber-500/15 dark:text-amber-200'
+                        : 'border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-400/35 dark:bg-sky-500/15 dark:text-sky-200';
+                    const statusLabel =
+                      ev.status === 'READY_TO_PROFIT'
+                        ? 'CHỐT LỜI NGAY'
+                        : ev.status === 'STOP_LOSS_WARN'
+                        ? 'CẢNH BÁO CẮT LỖ'
+                        : ev.status === 'UNDERCUT_BUY'
+                        ? 'BỊ ĐÈ GIÁ BUY'
+                        : 'ĐANG GIỮ TOP';
+                    return (
+                      <div
+                        key={ev.position.id}
+                        className="rounded-xl border border-slate-200 bg-white/90 p-3 text-xs dark:border-white/10 dark:bg-black/25 space-y-1.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-slate-900 dark:text-white">
+                              {ev.position.displayName} (×{ev.position.qty.toLocaleString('en-US')})
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-500 dark:text-zinc-400">
+                              Vốn: {formatCoins(ev.position.entryBuyPrice)} → Mục tiêu: {formatCoins(ev.position.targetSellPrice)}
+                            </div>
+                          </div>
+                          <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${statusStyle}`}>
+                            {statusLabel}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-600 dark:text-zinc-300">{ev.actionHint}</div>
+                        <div className="flex items-center justify-between gap-2 pt-1">
+                          <span
+                            className={`font-mono font-bold ${
+                              ev.unrealizedNetProfit >= 0
+                                ? 'text-emerald-700 dark:text-emerald-300'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            PnL tạm: {ev.unrealizedNetProfit >= 0 ? '+' : ''}
+                            {formatCoins(ev.unrealizedNetProfit)} ({ev.unrealizedRoiPct}%)
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleCloseTrackedAndLearn(ev.position)}
+                              className="rounded-md bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+                            >
+                              ✓ Khớp &amp; Tự dạy AI
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveTracked(ev.position.id)}
+                              className="rounded-md border border-slate-200 px-1.5 py-1 text-[10px] text-slate-500 hover:text-rose-600 dark:border-white/15 cursor-pointer"
+                              aria-label={`Bỏ theo dõi ${ev.position.displayName}`}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </LiquidGlassCard>
+            )}
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <LiquidGlassCard className="p-4">
@@ -1085,6 +1333,23 @@ export function CalculatorsView({
                           <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200">
                             OBI {item.orderBookImbalance >= 0 ? '+' : ''}{Math.round(item.orderBookImbalance * 100)}%
                           </span>
+                          <span
+                            title={`Đồng thuận 3 mô hình: ${item.ensembleBadges.join(', ') || 'Chưa đạt ngưỡng'}`}
+                            className={`rounded-md border px-1.5 py-0.5 ${
+                              item.ensembleVotes === 3
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200'
+                                : item.ensembleVotes === 2
+                                ? 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-400/25 dark:bg-sky-500/10 dark:text-sky-300'
+                                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-400/25 dark:bg-amber-500/10 dark:text-amber-300'
+                            }`}
+                          >
+                            Ensemble {item.ensembleVotes}/3
+                          </span>
+                          {item.craftRecipe?.isChainCraft && (
+                            <span className="rounded-md border border-fuchsia-200 bg-fuchsia-50 px-1.5 py-0.5 text-fuchsia-700 dark:border-fuchsia-400/25 dark:bg-fuchsia-500/10 dark:text-fuchsia-200">
+                              Chuỗi 2 tầng
+                            </span>
+                          )}
                           {item.learnedScoreDelta !== 0 && (
                             <span
                               className={`rounded-md border px-1.5 py-0.5 ${
@@ -1232,6 +1497,14 @@ export function CalculatorsView({
                             >
                               <ThumbsDown className="h-3 w-3" />
                               <span>Kẹt/Lỗ</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleTrackFlip(alloc)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-800 hover:bg-sky-100 dark:border-sky-400/30 dark:bg-sky-500/15 dark:text-sky-200 cursor-pointer"
+                            >
+                              <Sparkles className="h-3 w-3" />
+                              <span>Theo dõi lệnh</span>
                             </button>
                           </div>
                           <button
@@ -1459,7 +1732,10 @@ export function CalculatorsView({
                   type="text"
                   inputMode="decimal"
                   value={budgetInput}
-                  onChange={(e) => handleBudgetChange(e.target.value)}
+                  onChange={(e) => {
+                    setAiAutopilot(false);
+                    handleBudgetChange(e.target.value);
+                  }}
                   onBlur={commitBudgetInput}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {

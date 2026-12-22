@@ -26,6 +26,7 @@ import {
   type UpgradeFocusGoal,
 } from '../lib/aiUpgradeAdvisor';
 import {
+  autoDetectCompletedAdvisorRecs,
   loadAdvisorLearningState,
   recordAdvisorFeedback,
   recordAdvisorQuery,
@@ -83,13 +84,21 @@ export function AiAdvisorView({
     loadAdvisorLearningState()
   );
 
+  const [autoDetectedNotice, setAutoDetectedNotice] = useState<string | null>(null);
+
   useEffect(() => {
     if (syncedProfile && usingSynced) {
       setManualState(advisorStateFromProfile(syncedProfile, focusGoal));
       setAdvisorBrain((prev) => {
-        const next = recordProfileVelocitySnapshot(prev, syncedProfile);
-        if (next !== prev) saveAdvisorLearningState(next);
-        return next;
+        const velState = recordProfileVelocitySnapshot(prev, syncedProfile);
+        const { nextState, newlyCompletedIds } = autoDetectCompletedAdvisorRecs(velState, syncedProfile);
+        if (nextState !== prev) saveAdvisorLearningState(nextState);
+        if (newlyCompletedIds.length > 0) {
+          setAutoDetectedNotice(
+            `AI tự phát hiện bạn đã hoàn thành ${newlyCompletedIds.length} mục tiêu mới từ hồ sơ thật!`
+          );
+        }
+        return nextState;
       });
     }
   }, [syncedProfile, usingSynced, focusGoal]);
@@ -209,7 +218,7 @@ export function AiAdvisorView({
         {/* Online Self-Learning Status Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200/80 bg-violet-50/70 px-3 py-2 text-[11px] dark:border-violet-400/25 dark:bg-violet-500/10">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-violet-900 dark:text-violet-100">
-            <span className="font-bold">AI Cố Vấn Tự Học v3</span>
+            <span className="font-bold">AI Cố Vấn Tự Học v4</span>
             <span>Thế hệ <strong>#{analysis.brainSummary.generation}</strong></span>
             <span>Đã hoàn thành <strong>{analysis.brainSummary.completedCount}</strong> mục</span>
             <span>Ưu tiên đã học: <strong>{analysis.brainSummary.dominantPillarLabel}</strong></span>
@@ -226,6 +235,45 @@ export function AiAdvisorView({
               Reset học
             </button>
           )}
+        </div>
+
+        {autoDetectedNotice && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200">
+            ✓ {autoDetectedNotice}
+          </div>
+        )}
+
+        {/* 3-Step Linked Autonomous Action Sequencer */}
+        <div className="space-y-2 rounded-2xl border border-sky-200/80 bg-sky-50/50 p-3.5 dark:border-sky-400/20 dark:bg-sky-500/5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-sky-900 dark:text-sky-200">
+            <Zap className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+            <span>Lộ Trình Tự Động 3 Bước Liên Hoàn (Kết nối AI Flipping → Mục tiêu tài khoản)</span>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+            {analysis.autoActionPlan.map((step) => (
+              <div
+                key={step.stepNumber}
+                className="flex flex-col justify-between gap-2 rounded-xl border border-slate-200/90 bg-white p-3 dark:border-white/10 dark:bg-black/25"
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                    <span>Bước {step.stepNumber} • {step.phaseLabel}</span>
+                    <span className="font-mono text-slate-400">{step.estTime}</span>
+                  </div>
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">{step.title}</div>
+                  <p className="text-[11px] leading-relaxed text-slate-600 dark:text-zinc-300">{step.detail}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab(step.targetTab)}
+                  className="inline-flex w-fit items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 cursor-pointer"
+                >
+                  <span>{step.actionLabel}</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">

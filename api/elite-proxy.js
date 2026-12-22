@@ -1,6 +1,40 @@
 const ACCOUNT_RE = /^[a-zA-Z0-9_-]{1,36}$/;
 const UUID_RE = /^[a-fA-F0-9-]{32,36}$/;
 const UNSAFE_SEGMENT_RE = /\.\.|[\\/?#@\s\u0000-\u001f]/;
+const PRIMARY_HOST = 'https://api.eliteskyblock.com/';
+const FALLBACK_HOST = 'https://api.elitebot.dev/';
+
+export function toFallbackEliteTarget(primaryUrl) {
+  if (typeof primaryUrl !== 'string' || !primaryUrl.startsWith(PRIMARY_HOST)) {
+    return null;
+  }
+  return FALLBACK_HOST + primaryUrl.slice(PRIMARY_HOST.length);
+}
+
+async function fetchUpstreamJson(url) {
+  const upstream = await fetch(url, {
+    headers: {
+      'User-Agent': 'SkyBlockLiquidHub/1.0.0 (+vercel)',
+      Accept: 'application/json',
+    },
+    signal: AbortSignal.timeout(8_500),
+  });
+
+  const contentType = upstream.headers.get('content-type') || '';
+  const body = await upstream.text();
+
+  let isJson = contentType.toLowerCase().includes('json');
+  if (!isJson) {
+    try {
+      JSON.parse(body);
+      isJson = true;
+    } catch {
+      isJson = false;
+    }
+  }
+
+  return { ok: upstream.ok, status: upstream.status, body, isJson };
+}
 
 export function resolveEliteTarget(rawPath) {
   const parts = (Array.isArray(rawPath) ? rawPath : [rawPath ?? ''])
@@ -56,44 +90,53 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Invalid Elite API path' });
   }
 
+  let result = null;
+  let usedUpstream = 'primary';
+
   try {
-    const upstream = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'SkyBlockLiquidHub/1.0.0 (+vercel)',
-        Accept: 'application/json',
-      },
-      signal: AbortSignal.timeout(10_000),
-    });
-
-    const contentType = upstream.headers.get('content-type') || '';
-    const body = await upstream.text();
-
-    let isJson = contentType.toLowerCase().includes('json');
-    if (!isJson) {
-      try {
-        JSON.parse(body);
-        isJson = true;
-      } catch {
-        isJson = false;
-      }
-    }
-
-    if (!isJson) {
-      res.setHeader('Cache-Control', 'no-store');
-      if (!upstream.ok) {
-        return res.status(upstream.status).json({ error: `Upstream returned HTTP ${upstream.status}` });
-      }
-      return res.status(502).json({ error: 'Invalid upstream response' });
-    }
-
-    res.setHeader(
-      'Cache-Control',
-      upstream.ok && !isFresh ? 's-maxage=15, stale-while-revalidate=30' : 'no-store'
-    );
-    res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    return res.status(upstream.status).send(body);
+    result = await fetchUpstreamJson(targetUrl);
   } catch {
+    result = null;
+  }
+
+  const shouldFailover =
+    !result ||
+    result.status >= 500 ||
+    (!result.isJson && result.status >= 500);
+
+  if (shouldFailover) {
+    const fallbackUrl = toFallbackEliteTarget(targetUrl);
+    if (fallbackUrl) {
+      try {
+        const fbResult = await fetchUpstreamJson(fallbackUrl);
+        if (fbResult && (fbResult.isJson || fbResult.ok || !result)) {
+          result = fbResult;
+          usedUpstream = 'fallback';
+        }
+      } catch {
+        // keep primary result if available, otherwise return 502 below
+      }
+    }
+  }
+
+  if (!result) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(502).json({ error: 'Upstream EliteSkyblock API failed' });
   }
+
+  if (!result.isJson) {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!result.ok) {
+      return res.status(result.status).json({ error: `Upstream returned HTTP ${result.status}` });
+    }
+    return res.status(502).json({ error: 'Invalid upstream response' });
+  }
+
+  res.setHeader('X-Elite-Upstream', usedUpstream);
+  res.setHeader(
+    'Cache-Control',
+    result.ok && !isFresh ? 's-maxage=15, stale-while-revalidate=30' : 'no-store'
+  );
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  return res.status(result.status).send(result.body);
 }

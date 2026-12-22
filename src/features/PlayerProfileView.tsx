@@ -16,9 +16,12 @@ import {
 import {
   fetchPlayerAccount,
   fetchPlayerProfile,
-  normalizePlayerInput,
+  parsePlayerAndProfileInput,
+  resolveMatchingProfileId,
   type PlayerAccount,
   type ProfileDelta,
+  type RecentSyncedAccount,
+  type SyncHistoryEntry,
   type SyncedPlayerProfile,
 } from '../lib/playerApi';
 import { formatCoins } from '../lib/hypixelApi';
@@ -36,12 +39,15 @@ interface PlayerProfileViewProps {
   profile: SyncedPlayerProfile | null;
   onSynced: (account: PlayerAccount, profile: SyncedPlayerProfile) => void;
   onDisconnect: () => void;
-  autoSyncSec?: 0 | 30 | 60 | 120;
-  onChangeAutoSyncSec?: (next: 0 | 30 | 60 | 120) => void;
+  autoSyncSec?: 0 | 15 | 30 | 60 | 120;
+  onChangeAutoSyncSec?: (next: 0 | 15 | 30 | 60 | 120) => void;
   profileSyncing?: boolean;
   profileSyncError?: string | null;
   nextProfileSyncAt?: number | null;
   lastProfileDelta?: ProfileDelta | null;
+  recentAccounts?: RecentSyncedAccount[];
+  syncHistory?: SyncHistoryEntry[];
+  onRemoveRecentAccount?: (uuid: string) => void;
   onManualRefresh?: () => Promise<void>;
   onOpenWiki?: (target: WikiDrawerTarget) => void;
 }
@@ -57,6 +63,9 @@ export function PlayerProfileView({
   profileSyncError = null,
   nextProfileSyncAt = null,
   lastProfileDelta = null,
+  recentAccounts = [],
+  syncHistory = [],
+  onRemoveRecentAccount,
   onManualRefresh,
   onOpenWiki,
 }: PlayerProfileViewProps) {
@@ -78,7 +87,7 @@ export function PlayerProfileView({
       : null;
 
   const handleSync = async (targetIgn?: string, profileId?: string) => {
-    const nameToFetch = normalizePlayerInput(targetIgn ?? ignInput);
+    const { ign: nameToFetch, profileHint } = parsePlayerAndProfileInput(targetIgn ?? ignInput);
     if (!nameToFetch) {
       setError('Vui lòng nhập Minecraft Username (IGN)');
       return;
@@ -94,7 +103,8 @@ export function PlayerProfileView({
         profileId && account && account.name.toLowerCase() === nameToFetch.toLowerCase()
           ? account
           : await fetchPlayerAccount(nameToFetch);
-      const prof = await fetchPlayerProfile(acc, profileId, { fresh: true });
+      const matchedProfileId = profileId || resolveMatchingProfileId(acc, profileHint);
+      const prof = await fetchPlayerProfile(acc, matchedProfileId, { fresh: true });
       onSynced(acc, prof);
     } catch (err: any) {
       setError(err.message || 'Không thể đồng bộ tài khoản');
@@ -188,6 +198,42 @@ export function PlayerProfileView({
           ))}
         </div>
 
+        {recentAccounts.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-500 dark:text-zinc-400">Gần đây:</span>
+            {recentAccounts.map((acc) => (
+              <div
+                key={acc.uuid}
+                className="inline-flex items-center rounded-lg border border-slate-200 bg-white dark:border-white/15 dark:bg-white/[0.05] overflow-hidden"
+              >
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setIgnInput(`${acc.name}/${acc.lastProfileName}`);
+                    handleSync(acc.name, acc.lastProfileId);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 font-medium text-slate-700 hover:text-sky-700 dark:text-zinc-200 cursor-pointer"
+                >
+                  <img src={acc.avatarUrl} alt="" className="h-3.5 w-3.5 rounded pixelated" />
+                  <span>{acc.name}</span>
+                  <span className="text-[10px] text-slate-400">({acc.lastProfileName})</span>
+                </button>
+                {onRemoveRecentAccount && (
+                  <button
+                    type="button"
+                    aria-label={`Xóa ${acc.name} khỏi lịch sử`}
+                    onClick={() => onRemoveRecentAccount(acc.uuid)}
+                    className="border-l border-slate-200 px-1.5 py-1 text-slate-400 hover:text-rose-500 dark:border-white/10 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
         {/* Profile Selector Pills */}
         {account && account.profiles.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -251,8 +297,9 @@ export function PlayerProfileView({
                   <div className="w-56">
                     <CustomSelect
                       value={autoSyncSec}
-                      onChange={(v) => onChangeAutoSyncSec(Number(v) as 0 | 30 | 60 | 120)}
+                      onChange={(v) => onChangeAutoSyncSec(Number(v) as 0 | 15 | 30 | 60 | 120)}
                       options={[
+                        { value: 15, label: 'Mỗi 15 giây (Siêu Realtime)' },
                         { value: 30, label: 'Mỗi 30 giây (Gần Realtime)' },
                         { value: 60, label: 'Mỗi 60 giây' },
                         { value: 120, label: 'Mỗi 2 phút' },
@@ -283,6 +330,51 @@ export function PlayerProfileView({
               </div>
             )}
 
+            {(profile.activePet || profile.dungeonClasses) && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5 text-xs dark:border-white/10">
+                {profile.activePet && (
+                  <span className="rounded-lg border border-amber-300/70 bg-amber-50 px-2.5 py-1 font-semibold text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+                    Active Pet: Lv.{profile.activePet.level} {profile.activePet.type.replace(/_/g, ' ')} ({profile.activePet.tier})
+                  </span>
+                )}
+                {profile.dungeonClasses &&
+                  Object.entries(profile.dungeonClasses).map(([cls, lv]) => (
+                    <span
+                      key={cls}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-[11px] text-slate-700 capitalize dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300"
+                    >
+                      {cls}: <strong>{lv}</strong>
+                    </span>
+                  ))}
+              </div>
+            )}
+
+            {syncHistory.length > 0 && (
+              <div className="border-t border-slate-200 pt-2.5 dark:border-white/10">
+                <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Nhật ký đồng bộ phiên chơi
+                </div>
+                <div className="flex flex-col gap-1 max-h-32 overflow-y-auto pr-1">
+                  {syncHistory.slice(0, 5).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1 text-[11px] dark:bg-white/[0.03]"
+                    >
+                      <span className="text-slate-700 dark:text-zinc-200">
+                        <strong>{entry.username}</strong> ({entry.profileName}) —{' '}
+                        <span className={entry.hasDelta ? 'font-semibold text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-zinc-400'}>
+                          {entry.summary}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {new Date(entry.at).toLocaleTimeString('vi-VN')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {lastProfileDelta && (
               <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2.5 text-xs dark:border-white/10">
                 <span className="font-semibold text-slate-600 dark:text-zinc-300">
@@ -310,6 +402,21 @@ export function PlayerProfileView({
                     Networth {lastProfileDelta.networthDiff > 0 ? '+' : '-'}{formatCoins(Math.abs(lastProfileDelta.networthDiff))}
                   </span>
                 )}
+                {lastProfileDelta.collectionTierDiff ? (
+                  <span className="rounded-md bg-violet-100 px-2 py-0.5 font-mono font-semibold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
+                    Collection +{lastProfileDelta.collectionTierDiff} bậc
+                  </span>
+                ) : null}
+                {lastProfileDelta.catacombsDiff ? (
+                  <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
+                    Catacombs +{lastProfileDelta.catacombsDiff}
+                  </span>
+                ) : null}
+                {lastProfileDelta.powderDiff ? (
+                  <span className="rounded-md bg-amber-100 px-2 py-0.5 font-mono font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                    Powder {lastProfileDelta.powderDiff > 0 ? '+' : '-'}{formatCoins(Math.abs(lastProfileDelta.powderDiff))}
+                  </span>
+                ) : null}
                 {lastProfileDelta.mpDiff !== 0 && (
                   <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
                     MP {lastProfileDelta.mpDiff > 0 ? '+' : ''}{lastProfileDelta.mpDiff}

@@ -56,6 +56,16 @@ export interface AiUpgradeRecommendation {
   personalizedEta?: string | null;
 }
 
+export interface AutoActionStep {
+  stepNumber: 1 | 2 | 3;
+  phaseLabel: string;
+  title: string;
+  detail: string;
+  estTime: string;
+  targetTab: NavTarget;
+  actionLabel: string;
+}
+
 export interface AiUpgradeAnalysis {
   overallScore: number;
   pillars: PillarHealth[];
@@ -63,6 +73,7 @@ export interface AiUpgradeAnalysis {
   quickWins: string[];
   bottlenecks: string[];
   activeMayor: string | null;
+  autoActionPlan: AutoActionStep[];
   brainSummary: {
     generation: number;
     completedCount: number;
@@ -808,6 +819,49 @@ export function analyzePlayerUpgrades(
     }
   }
 
+  const estFlipHourly =
+    velocity.coinsPerHour && velocity.coinsPerHour > 0
+      ? velocity.coinsPerHour
+      : Math.max(500_000, Math.round(state.coins * 0.04));
+  const topRec = activeRecs[0];
+  const secondRec = activeRecs[1];
+
+  const autoActionPlan: AutoActionStep[] = [
+    {
+      stepNumber: 1,
+      phaseLabel: 'Ngay lập tức (0–15p)',
+      title: state.cookieActive ? 'Kích hoạt AI Autopilot Flipping kiếm vốn nóng' : 'Mở Booster Cookie & khởi động AI Flipping',
+      detail: state.cookieActive
+        ? `Dùng ${fmtCompactCoins(Math.max(50_000, Math.round(state.coins * 0.85)))} coins qua AI Autopilot (kỳ vọng ~${fmtCompactCoins(estFlipHourly)}/h) để vừa treo lệnh vừa đi farm.`
+        : 'Ăn Booster Cookie để mở lệnh Bazaar từ xa +25 Skill Wisdom + gom Bits đổi tiền mỗi giờ.',
+      estTime: '5–15 phút',
+      targetTab: state.cookieActive ? 'ai-flip' : 'tools',
+      actionLabel: state.cookieActive ? 'Mở AI Autopilot' : 'Xem Cookie & Bits',
+    },
+    {
+      stepNumber: 2,
+      phaseLabel: 'Trong phiên chơi hôm nay',
+      title: topRec ? `Đột phá #1: ${topRec.title}` : 'Hoàn thiện bộ chỉ số cân bằng',
+      detail: topRec
+        ? `${topRec.currentLabel} → ${topRec.targetLabel}. ${topRec.personalizedEta || `Chi phí ước tính: ${topRec.estCost}.`}`
+        : 'Các nút cổ chai chính đã hoàn thành — tiếp tục đẩy Skill Average & Magical Power.',
+      estTime: topRec?.estTime ?? '30–60 phút',
+      targetTab: topRec?.quickJumpTab ?? 'roadmap',
+      actionLabel: 'Mở hướng dẫn',
+    },
+    {
+      stepNumber: 3,
+      phaseLabel: 'Mục tiêu đột phá tuần này',
+      title: secondRec ? secondRec.title : 'Nâng cấp Gear & Collection bậc cuối',
+      detail: secondRec
+        ? `${secondRec.whyNow} Lợi ích: ${secondRec.expectedGain}.`
+        : 'Theo dõi Roadmap tự động và Bảng Xếp Hạng Tier S+++ để tối ưu trang bị cuối game.',
+      estTime: secondRec?.estTime ?? '2–5 ngày',
+      targetTab: secondRec?.quickJumpTab ?? 'tierlist',
+      actionLabel: 'Xem lộ trình',
+    },
+  ];
+
   return {
     overallScore,
     pillars,
@@ -815,6 +869,7 @@ export function analyzePlayerUpgrades(
     quickWins,
     bottlenecks,
     activeMayor: mayor,
+    autoActionPlan,
     brainSummary: {
       generation: learning?.generation ?? 0,
       completedCount: completedSet.size,

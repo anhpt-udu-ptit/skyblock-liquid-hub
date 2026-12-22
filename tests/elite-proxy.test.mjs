@@ -236,3 +236,36 @@ test('upstream trả 404 body rỗng không có content-type giữ nguyên 404 J
     globalThis.fetch = origFetch;
   }
 });
+
+test('tự failover sang api.elitebot.dev khi primary trả HTTP 503', async () => {
+  const origFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    calls.push(url);
+    if (String(url).startsWith('https://api.eliteskyblock.com/')) {
+      return {
+        ok: false,
+        status: 503,
+        headers: new Headers({ 'content-type': 'text/plain' }),
+        text: async () => 'Service Unavailable',
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => '{"id":"28667672039044989b0019b14a2c34d6","name":"Refraction"}',
+    };
+  };
+  try {
+    const res = createMockRes();
+    await handler({ method: 'GET', query: { path: ['account', 'Refraction'] } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], 'https://api.eliteskyblock.com/account/Refraction');
+    assert.equal(calls[1], 'https://api.elitebot.dev/account/Refraction');
+    assert.equal(res.headers['X-Elite-Upstream'], 'fallback');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

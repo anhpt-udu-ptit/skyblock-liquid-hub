@@ -17,7 +17,7 @@ import { CustomSelect } from '../components/liquid-glass/CustomSelect';
 import { WikiAssetIcon } from '../components/WikiAssetIcon';
 import { WikiLinkedText } from '../components/WikiLinkedText';
 import { RANK_CONFIGS, type PlayerRank } from '../lib/rankConfig';
-import type { SyncedPlayerProfile } from '../lib/playerApi';
+import { inferCompletedRoadmapIds, type SyncedPlayerProfile } from '../lib/playerApi';
 import type { AssetMap } from '../lib/assetMap';
 import type { TabId } from '../components/liquid-glass/LiquidGlassNavbar';
 import type { WikiDrawerTarget } from '../components/liquid-glass/WikiLiveDrawer';
@@ -27,6 +27,9 @@ interface RoadmapViewProps {
   assetMap: AssetMap;
   selectedRank: PlayerRank;
   syncedProfile: SyncedPlayerProfile | null;
+  autoRoadmapSync?: boolean;
+  onToggleAutoRoadmapSync?: (next: boolean) => void;
+  onSyncFromProfile?: () => void;
   onToggleStep: (id: string) => void;
   onResetProgress: () => void;
   onImportProgress: (ids: string[]) => void;
@@ -44,6 +47,9 @@ export function RoadmapView({
   assetMap,
   selectedRank,
   syncedProfile,
+  autoRoadmapSync = true,
+  onToggleAutoRoadmapSync,
+  onSyncFromProfile,
   onToggleStep,
   onResetProgress,
   onImportProgress,
@@ -113,6 +119,10 @@ export function RoadmapView({
   const validDoneCount = useMemo(
     () => ROADMAP_STEPS.filter((s) => completedIds.has(s.id)).length,
     [completedIds]
+  );
+  const inferredCount = useMemo(
+    () => inferCompletedRoadmapIds(syncedProfile).length,
+    [syncedProfile]
   );
   const totalPct = Math.min(100, Math.max(0, Math.round((validDoneCount / ROADMAP_STEPS.length) * 100)));
 
@@ -246,8 +256,25 @@ export function RoadmapView({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {syncedProfile && onToggleAutoRoadmapSync && (
+              <button
+                type="button"
+                onClick={() => onToggleAutoRoadmapSync(!autoRoadmapSync)}
+                className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                  autoRoadmapSync
+                    ? 'border-emerald-400 bg-emerald-50 text-emerald-800 dark:border-emerald-400/40 dark:bg-emerald-500/15 dark:text-emerald-200'
+                    : 'border-slate-200 bg-white text-slate-600 dark:border-white/15 dark:bg-white/5 dark:text-zinc-300'
+                }`}
+              >
+                {autoRoadmapSync ? `✓ Tự sync mốc (${inferredCount})` : 'Tự sync mốc: Tắt'}
+              </button>
+            )}
             {syncedProfile && (
-              <LiquidGlassButton size="sm" variant="primary" onClick={handleAutoSyncFromProfile}>
+              <LiquidGlassButton
+                size="sm"
+                variant="primary"
+                onClick={onSyncFromProfile ?? handleAutoSyncFromProfile}
+              >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Tự đánh dấu theo Profile</span>
               </LiquidGlassButton>

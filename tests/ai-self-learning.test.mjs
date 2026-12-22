@@ -2,14 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   analyzeOrderBookMicrostructure,
+  autoDetectCompletedAdvisorRecs,
+  closeTrackedPositionAndLearn,
   createDefaultAdvisorLearningState,
   createDefaultFlipLearningState,
   evaluateAndLearnFromMarket,
+  evaluateTrackedPositions,
   forecastPriceHolt,
   recordAdvisorFeedback,
   recordUserFlipFeedback,
 } from '../src/lib/aiSelfLearning.ts';
-import { buildAiFlipPlan } from '../src/lib/bazaarAiPredictor.ts';
+import { buildAiFlipPlan, computeAutopilotConfig } from '../src/lib/bazaarAiPredictor.ts';
 import {
   analyzePlayerUpgrades,
   answerUpgradeQuestion,
@@ -184,4 +187,93 @@ test('AI Cố Vấn v3 tự học từ feedback và trả lời ngữ nghĩa ti�
 
   const direct = synthesizeDirectAiAnswer('lam sao kiem tien nhanh', state, after);
   assert.ok(direct && direct.includes(`SB Lv.${state.skyblockLevel}`));
+  assert.equal(after.autoActionPlan.length, 3);
+  assert.equal(after.autoActionPlan[0].stepNumber, 1);
+});
+
+test('AI v4: Autopilot, Ensemble 3/3, Tracked Position auto-learn & Advisor auto-detect', () => {
+  const bazaar = {
+    ENCHANTED_DIAMOND: makeProduct({
+      id: 'ENCHANTED_DIAMOND',
+      topBuyOrder: 1000,
+      topSellOffer: 1120,
+      buyPrice: 1120,
+      sellPrice: 1000,
+      buyVolume: 5000,
+      sellVolume: 2000,
+    }),
+  };
+
+  const mockProfile = {
+    username: 'AutoUser',
+    uuid: 'u1',
+    avatarUrl: '',
+    profileId: 'p1',
+    profileName: 'Apple',
+    gameMode: null,
+    skyblockLevel: 150,
+    skyblockXp: 15000,
+    purse: 20_000_000,
+    bankBalance: 80_000_000,
+    networthNormal: 500_000_000,
+    networthLiquid: 100_000_000,
+    cookieBuffActive: true,
+    magicalPower: 720,
+    selectedPower: 'sighted',
+    skillAverage: 38,
+    skills: [
+      { key: 'enchanting', label: 'Enchanting', level: 60, maxLevel: 60, progress: 0, xp: 111_672_425 },
+      { key: 'combat', label: 'Combat', level: 30, maxLevel: 60, progress: 0, xp: 10_000_000 },
+    ],
+    catacombsLevel: 26,
+    selectedDungeonClass: 'mage',
+    secretsFound: 1500,
+    slayers: [],
+    hotmLevel: 7,
+    mithrilPowder: 2_500_000,
+    gemstonePowder: 3_000_000,
+    glacitePowder: 0,
+    gardenLevel: 10,
+    chocolate: 0,
+    fairySoulsCollected: 230,
+    fairySoulsTotal: 242,
+    uniqueMinionsCount: 24,
+    apiFlags: { skills: true, collections: true, inventories: true, museum: true },
+    syncedAt: '2026-12-22T00:00:00.000Z',
+  };
+
+  const ap = computeAutopilotConfig(bazaar, mockProfile, null, createDefaultFlipLearningState());
+  assert.equal(ap.budget, 85_000_000);
+  assert.equal(ap.maxSlots, 4);
+
+  const plan = buildAiFlipPlan(bazaar, undefined, { budget: ap.budget, taxRate: 0.0125, riskProfile: 'balanced' });
+  assert.ok(plan.rankings.length > 0);
+  assert.ok(plan.rankings[0].ensembleVotes >= 0 && plan.rankings[0].ensembleVotes <= 3);
+  assert.ok(Array.isArray(plan.rankings[0].ensembleBadges));
+
+  const pos = {
+    id: 'ORDER_FLIP:ENCHANTED_DIAMOND',
+    itemId: 'ENCHANTED_DIAMOND',
+    displayName: 'Enchanted Diamond',
+    strategyType: 'ORDER_FLIP',
+    itemFamily: 'MINING',
+    qty: 10,
+    entryBuyPrice: 1000,
+    targetSellPrice: 1120,
+    createdAt: Date.now(),
+    features: { profit: 0.8, liquidity: 0.8, stability: 0.8, speed: 0.8, safety: 0.8, momentum: 0.6 },
+  };
+  const evals = evaluateTrackedPositions([pos], bazaar, 0.0125);
+  assert.equal(evals[0].status, 'READY_TO_PROFIT');
+  assert.ok(evals[0].unrealizedNetProfit > 0);
+
+  const closed = closeTrackedPositionAndLearn(createDefaultFlipLearningState(), pos, bazaar, 0.0125);
+  assert.equal(closed.outcome, true);
+  assert.equal(closed.nextState.generation, 1);
+
+  const detected = autoDetectCompletedAdvisorRecs(createDefaultAdvisorLearningState(), mockProfile);
+  assert.ok(detected.newlyCompletedIds.includes('booster-cookie'));
+  assert.ok(detected.newlyCompletedIds.includes('enchanting-60'));
+  assert.ok(detected.newlyCompletedIds.includes('mp-upgrade'));
+  assert.ok(detected.nextState.generation >= 3);
 });

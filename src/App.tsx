@@ -29,12 +29,35 @@ import {
   type PlayerRank,
 } from './lib/rankConfig';
 import {
+  appendSyncHistory,
   computeProfileDelta,
+  fetchPlayerAccount,
   fetchPlayerProfile,
+  inferCompletedRoadmapIds,
+  loadRecentAccounts,
+  loadSyncHistory,
+  parsePlayerAndProfileInput,
+  removeRecentAccount,
+  resolveMatchingProfileId,
+  saveRecentAccount,
   type PlayerAccount,
   type ProfileDelta,
+  type RecentSyncedAccount,
+  type SyncHistoryEntry,
   type SyncedPlayerProfile,
 } from './lib/playerApi';
+import {
+  autoDetectCompletedAdvisorRecs,
+  evaluateAndLearnFromMarket,
+  loadAdvisorLearningState,
+  loadBazaarSnapshots,
+  loadFlipLearningState,
+  recordBazaarSnapshot,
+  recordProfileVelocitySnapshot,
+  saveAdvisorLearningState,
+  saveBazaarSnapshots,
+  saveFlipLearningState,
+} from './lib/aiSelfLearning';
 import {
   fetchBazaar,
   fetchElection,
@@ -89,7 +112,9 @@ const ROADMAP_STORAGE_KEY = 'skyblock_liquid_hub_roadmap_v1';
 const THEME_STORAGE_KEY = 'skyblock_liquid_hub_theme_v1';
 const PLAYER_STORAGE_KEY = 'skyblock_liquid_hub_player_v1';
 const AUTOSYNC_STORAGE_KEY = 'skyblock_liquid_hub_autosync_v1';
-const VALID_AUTOSYNC_SECS = new Set([0, 30, 60, 120]);
+const AUTO_ROADMAP_STORAGE_KEY = 'skyblock_auto_roadmap_sync_v1';
+const VALID_AUTOSYNC_SECS = new Set([0, 15, 30, 60, 120]);
+type AutoSyncInterval = 0 | 15 | 30 | 60 | 120;
 const SCALE_STORAGE_KEY = 'skyblock_liquid_hub_scale_v1';
 const FAIRY_SOULS_STORAGE_KEY = 'skyblock_liquid_hub_fairysouls_v1';
 const RANK_STORAGE_KEY = 'skyblock_liquid_hub_rank_v1';
@@ -270,17 +295,27 @@ export function App() {
     return null;
   });
 
-  const [autoSyncSec, setAutoSyncSec] = useState<0 | 30 | 60 | 120>(() => {
+  const [autoSyncSec, setAutoSyncSec] = useState<AutoSyncInterval>(() => {
     try {
       const raw = localStorage.getItem(AUTOSYNC_STORAGE_KEY);
       if (raw !== null) {
         const saved = Number(raw);
-        if (VALID_AUTOSYNC_SECS.has(saved)) return saved as 0 | 30 | 60 | 120;
+        if (VALID_AUTOSYNC_SECS.has(saved)) return saved as AutoSyncInterval;
       }
     } catch {
       // ignore
     }
     return 30;
+  });
+  const [recentAccounts, setRecentAccounts] = useState<RecentSyncedAccount[]>(() => loadRecentAccounts());
+  const [syncHistory, setSyncHistory] = useState<SyncHistoryEntry[]>(() => loadSyncHistory());
+  const [autoRoadmapSync, setAutoRoadmapSync] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(AUTO_ROADMAP_STORAGE_KEY);
+      return raw === null ? true : raw === '1';
+    } catch {
+      return true;
+    }
   });
   const [profileSyncing, setProfileSyncing] = useState(false);
   const [profileSyncError, setProfileSyncError] = useState<string | null>(null);
@@ -290,6 +325,16 @@ export function App() {
   const syncedAccountRef = useRef<PlayerAccount | null>(syncedAccount);
   const syncedProfileRef = useRef<SyncedPlayerProfile | null>(syncedProfile);
   const lastSyncTsRef = useRef<number>(0);
+  const bootSyncAttemptedRef = useRef(false);
+  const lastGlobalBzLearnTsRef = useRef<number>(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUTO_ROADMAP_STORAGE_KEY, autoRoadmapSync ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [autoRoadmapSync]);
 
   useEffect(() => {
     syncedAccountRef.current = syncedAccount;
@@ -307,25 +352,92 @@ export function App() {
     }
   }, [autoSyncSec]);
 
-  const handlePlayerSynced = useCallback((account: PlayerAccount, profile: SyncedPlayerProfile) => {
-    const prev = syncedProfileRef.current;
-    const delta = computeProfileDelta(prev, profile);
-    if (delta) setLastProfileDelta(delta);
-    else if (!prev || prev.uuid !== profile.uuid || prev.profileId !== profile.profileId) {
-      setLastProfileDelta(null);
-    }
-    setSyncedAccount(account);
-    setSyncedProfile(profile);
-    setProfileSyncError(null);
-    lastSyncTsRef.current = Date.now();
-    if (account.rank) {
-      setSelectedRank(mapApiRankToPlayerRank(account.rank));
-    }
-    try {
-      localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ account, profile }));
-    } catch {
-      // ignore
-    }
+  const handlePlayerSynced = useCallback(
+    (account: PlayerAccount, profile: SyncedPlayerProfile) => {
+      const prev = syncedProfileRef.current;
+      const delta = computeProfileDelta(prev, profile);
+      if (delta) setLastProfileDelta(delta);
+      else if (!prev || prev.uuid !== profile.uuid || prev.profileId !== profile.profileId) {
+        setLastProfileDelta(null);
+      }
+      setSyncedAccount(account);
+      setSyncedProfile(profile);
+      setProfileSyncError(null);
+      lastSyncTsRef.current = Date.now();
+      if (account.rank) {
+        setSelectedRank(mapApiRankToPlayerRank(account.rank));
+      }
+      setRecentAccounts(saveRecentAccount(account, profile));
+      setSyncHistory(appendSyncHistory(profile, delta));
+      try {
+        localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify({ account, profile }));
+      } catch {
+        // ignore
+      }
+      // Auto-train AI Upgrade Advisor velocity & completed milestones from live profile
+      try {
+        const adv0 = loadAdvisorLearningState();
+        const adv1 = recordProfileVelocitySnapshot(adv0, profile);
+        const { nextState: adv2, newlyCompletedIds } = autoDetectCompletedAdvisorRecs(adv1, profile);
+        if (adv2 !== adv0 || newlyCompletedIds.length > 0) {
+          saveAdvisorLearningState(adv2);
+          window.dispatchEvent(new CustomEvent('skyblock-ai-brain-updated'));
+        }
+      } catch {
+        // ignore
+      }
+      // Auto-propagate inferred milestones to Roadmap when enabled
+      if (autoRoadmapSync) {
+        const inferred = inferCompletedRoadmapIds(profile).filter((id) => VALID_ROADMAP_IDS.has(id));
+        if (inferred.length > 0) {
+          setCompletedIds((prevIds) => {
+            let changed = false;
+            const next = new Set(prevIds);
+            for (const id of inferred) {
+              if (!next.has(id)) {
+                next.add(id);
+                changed = true;
+              }
+            }
+            return changed ? next : prevIds;
+          });
+        }
+      }
+    },
+    [autoRoadmapSync]
+  );
+
+  const handleQuickSync = useCallback(
+    async (rawInput: string, explicitProfileId?: string) => {
+      const { ign, profileHint } = parsePlayerAndProfileInput(rawInput);
+      if (!ign) throw new Error('Vui lòng nhập Minecraft Username (IGN)');
+      if (!/^[a-zA-Z0-9_-]{1,36}$/.test(ign)) {
+        throw new Error('Username chỉ được chứa chữ cái, số, "_" hoặc "-" (tối đa 36 ký tự)');
+      }
+      setProfileSyncing(true);
+      setProfileSyncError(null);
+      try {
+        const currentAcc = syncedAccountRef.current;
+        const acc =
+          explicitProfileId && currentAcc && currentAcc.name.toLowerCase() === ign.toLowerCase()
+            ? currentAcc
+            : await fetchPlayerAccount(ign);
+        const targetProfId = explicitProfileId || resolveMatchingProfileId(acc, profileHint);
+        const prof = await fetchPlayerProfile(acc, targetProfId, { fresh: true });
+        handlePlayerSynced(acc, prof);
+      } catch (err: any) {
+        const msg = err?.message || 'Không thể đồng bộ tài khoản lúc này.';
+        setProfileSyncError(msg);
+        throw err;
+      } finally {
+        setProfileSyncing(false);
+      }
+    },
+    [handlePlayerSynced]
+  );
+
+  const handleRemoveRecentAccount = useCallback((uuid: string) => {
+    setRecentAccounts(removeRecentAccount(uuid));
   }, []);
 
   const refreshSyncedProfile = useCallback(async (forceFresh = true) => {
@@ -348,6 +460,18 @@ export function App() {
     }
   }, [handlePlayerSynced]);
 
+  // Immediate silent startup sync if cached profile is stale (>=15s) or missing v4 fields
+  useEffect(() => {
+    if (bootSyncAttemptedRef.current || !syncedAccount || !syncedProfile) return;
+    bootSyncAttemptedRef.current = true;
+    const ageMs = Date.now() - Date.parse(syncedProfile.syncedAt || '1970-01-01');
+    const missingV4Fields =
+      syncedProfile.collectionTiers === undefined || syncedProfile.activePet === undefined;
+    if (ageMs >= 15_000 || missingV4Fields) {
+      refreshSyncedProfile(true);
+    }
+  }, [syncedAccount, syncedProfile, refreshSyncedProfile]);
+
   useEffect(() => {
     if (!syncedAccount || !syncedProfile || autoSyncSec <= 0) {
       setNextProfileSyncAt(null);
@@ -364,18 +488,20 @@ export function App() {
       });
     }, autoSyncSec * 1000);
 
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastSyncTsRef.current >= 20_000) {
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncTsRef.current >= 15_000) {
         refreshSyncedProfile(true).finally(() => {
           scheduleNext();
         });
       }
     };
-    document.addEventListener('visibilitychange', onVisibility);
+    document.addEventListener('visibilitychange', onVisibilityOrFocus);
+    window.addEventListener('focus', onVisibilityOrFocus);
 
     return () => {
       window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('visibilitychange', onVisibilityOrFocus);
+      window.removeEventListener('focus', onVisibilityOrFocus);
     };
   }, [syncedAccount?.uuid, syncedProfile?.profileId, autoSyncSec, refreshSyncedProfile]);
 
@@ -498,6 +624,36 @@ export function App() {
     };
   }, [loadMarketAndElection]);
 
+  // Global autonomous background Bazaar sampling & walk-forward AI learning
+  useEffect(() => {
+    if (!bazaar || Object.keys(bazaar).length === 0) return;
+    const ts = bazaarUpdatedAt ?? Date.now();
+    if (lastGlobalBzLearnTsRef.current === ts) return;
+    lastGlobalBzLearnTsRef.current = ts;
+    try {
+      const prevSnaps = loadBazaarSnapshots();
+      const nextSnaps = recordBazaarSnapshot(bazaar, prevSnaps, ts);
+      if (nextSnaps !== prevSnaps) saveBazaarSnapshots(nextSnaps);
+
+      const prevBrain = loadFlipLearningState();
+      const nextBrain = evaluateAndLearnFromMarket(bazaar, prevBrain, [], ts);
+      if (nextBrain !== prevBrain) {
+        saveFlipLearningState(nextBrain);
+        window.dispatchEvent(new CustomEvent('skyblock-ai-brain-updated'));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [bazaar, bazaarUpdatedAt]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      loadMarketAndElection(true);
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [loadMarketAndElection]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -617,9 +773,16 @@ export function App() {
         onChangeUiScale={setUiScale}
         selectedRank={selectedRank}
         onChangeRank={setSelectedRank}
+        syncedAccount={syncedAccount}
         syncedProfile={syncedProfile}
         autoSyncSec={autoSyncSec}
+        onChangeAutoSyncSec={setAutoSyncSec}
         profileSyncing={profileSyncing}
+        lastProfileDelta={lastProfileDelta}
+        recentAccounts={recentAccounts}
+        onQuickSync={handleQuickSync}
+        onManualRefresh={() => refreshSyncedProfile(true)}
+        onDisconnect={handleDisconnectPlayer}
       />
 
       <main className="mx-auto mt-5 w-full max-w-[1920px] px-3 sm:px-5 lg:px-6">
@@ -676,6 +839,15 @@ export function App() {
                 assetMap={assetMap}
                 selectedRank={selectedRank}
                 syncedProfile={syncedProfile}
+                autoRoadmapSync={autoRoadmapSync}
+                onToggleAutoRoadmapSync={setAutoRoadmapSync}
+                onSyncFromProfile={() => {
+                  const inferred = inferCompletedRoadmapIds(syncedProfile).filter((id) =>
+                    VALID_ROADMAP_IDS.has(id)
+                  );
+                  if (inferred.length === 0) return;
+                  setCompletedIds((prev) => new Set([...prev, ...inferred]));
+                }}
                 onToggleStep={toggleRoadmapStep}
                 onResetProgress={() => setCompletedIds(new Set())}
                 onImportProgress={(ids) =>
@@ -709,6 +881,9 @@ export function App() {
                 profileSyncError={profileSyncError}
                 nextProfileSyncAt={nextProfileSyncAt}
                 lastProfileDelta={lastProfileDelta}
+                recentAccounts={recentAccounts}
+                syncHistory={syncHistory}
+                onRemoveRecentAccount={handleRemoveRecentAccount}
                 onManualRefresh={() => refreshSyncedProfile(true)}
                 onOpenWiki={setWikiTarget}
               />

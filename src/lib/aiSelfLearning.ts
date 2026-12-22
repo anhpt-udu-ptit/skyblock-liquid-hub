@@ -723,3 +723,323 @@ export function recordAdvisorQuery(
     lastUpdated: nowTs,
   };
 }
+
+// ============================================================
+// 4. Global Bazaar Snapshot Ring Buffer (kept lightweight for App.tsx)
+// ============================================================
+
+export interface BazaarSnapshotEntry {
+  ts: number;
+  // [topBuyOrder, topSellOffer, buyVolume, sellVolume]
+  items: Record<string, [number, number, number, number]>;
+}
+
+const SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v2';
+const LEGACY_SNAPSHOT_STORAGE_KEY = 'skyblock_bz_snapshots_v1';
+const MAX_SNAPSHOTS = 24;
+
+export function loadBazaarSnapshots(): BazaarSnapshotEntry[] {
+  try {
+    if (typeof window === 'undefined') return [];
+    const raw =
+      window.localStorage?.getItem(SNAPSHOT_STORAGE_KEY) ||
+      window.sessionStorage?.getItem(LEGACY_SNAPSHOT_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((s) => s && typeof s.ts === 'number' && s.items && typeof s.items === 'object')
+      .slice(-MAX_SNAPSHOTS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveBazaarSnapshots(history: BazaarSnapshotEntry[]): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const payload = JSON.stringify(history.slice(-MAX_SNAPSHOTS));
+    if (window.localStorage) {
+      window.localStorage.setItem(SNAPSHOT_STORAGE_KEY, payload);
+    } else if (window.sessionStorage) {
+      window.sessionStorage.setItem(LEGACY_SNAPSHOT_STORAGE_KEY, payload);
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function recordBazaarSnapshot(
+  bazaar: Record<string, BazaarProduct>,
+  existingHistory: BazaarSnapshotEntry[] = [],
+  nowTs: number = Date.now()
+): BazaarSnapshotEntry[] {
+  const entries = Object.values(bazaar);
+  if (entries.length === 0) return existingHistory;
+
+  const last = existingHistory[existingHistory.length - 1];
+  if (last && nowTs - last.ts < 10_000) {
+    return existingHistory;
+  }
+
+  const items: Record<string, [number, number, number, number]> = {};
+  for (const p of entries) {
+    if (p.topBuyOrder > 0 && p.topSellOffer > 0) {
+      items[p.id] = [
+        Math.round(p.topBuyOrder * 10) / 10,
+        Math.round(p.topSellOffer * 10) / 10,
+        Math.round(p.buyVolume),
+        Math.round(p.sellVolume),
+      ];
+    }
+  }
+  if (Object.keys(items).length === 0) return existingHistory;
+
+  const next = [...existingHistory, { ts: nowTs, items }];
+  return next.length > MAX_SNAPSHOTS ? next.slice(next.length - MAX_SNAPSHOTS) : next;
+}
+
+// ============================================================
+// 5. Autonomous Live Flip Position Tracker & Real PnL Learning
+// ============================================================
+
+export interface TrackedFlipPosition {
+  id: string;
+  itemId: string;
+  displayName: string;
+  strategyType: 'ORDER_FLIP' | 'CRAFT_FLIP' | 'NPC_FLOOR';
+  itemFamily: string;
+  qty: number;
+  entryBuyPrice: number;
+  targetSellPrice: number;
+  npcSellPrice?: number | null;
+  craftInputId?: string;
+  craftInputQty?: number;
+  createdAt: number;
+  features: LearnedFeatureWeights;
+}
+
+export type FlipPositionStatus =
+  | 'READY_TO_PROFIT'
+  | 'UNDERCUT_BUY'
+  | 'STOP_LOSS_WARN'
+  | 'HOLDING';
+
+export interface EvaluatedFlipPosition {
+  position: TrackedFlipPosition;
+  status: FlipPositionStatus;
+  currentBuyTop: number;
+  currentSellTop: number;
+  unrealizedNetProfit: number;
+  unrealizedRoiPct: number;
+  actionHint: string;
+}
+
+const TRACKED_FLIPS_KEY = 'skyblock_ai_tracked_flips_v1';
+const MAX_TRACKED_FLIPS = 12;
+
+export function loadTrackedPositions(): TrackedFlipPosition[] {
+  if (!hasLocalStorage()) return [];
+  try {
+    const raw = window.localStorage.getItem(TRACKED_FLIPS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((p) => p && typeof p.id === 'string' && typeof p.itemId === 'string' && p.qty > 0)
+      .slice(0, MAX_TRACKED_FLIPS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveTrackedPositions(list: TrackedFlipPosition[]): void {
+  if (!hasLocalStorage()) return;
+  try {
+    window.localStorage.setItem(TRACKED_FLIPS_KEY, JSON.stringify(list.slice(0, MAX_TRACKED_FLIPS)));
+  } catch {
+    // ignore
+  }
+}
+
+export function addTrackedPosition(
+  existing: TrackedFlipPosition[],
+  pos: TrackedFlipPosition
+): TrackedFlipPosition[] {
+  const dedup = existing.filter(
+    (p) => !(p.itemId === pos.itemId && p.strategyType === pos.strategyType)
+  );
+  return [pos, ...dedup].slice(0, MAX_TRACKED_FLIPS);
+}
+
+export function removeTrackedPosition(
+  existing: TrackedFlipPosition[],
+  id: string
+): TrackedFlipPosition[] {
+  return existing.filter((p) => p.id !== id);
+}
+
+function computeLivePositionExit(
+  pos: TrackedFlipPosition,
+  bazaar: Record<string, BazaarProduct>,
+  taxRate: number
+): { currentBuyTop: number; currentSellTop: number; netSellUnit: number; unrealizedNetProfit: number; unrealizedRoiPct: number } {
+  const prod = bazaar[pos.itemId];
+  const currentBuyTop = prod?.topBuyOrder ?? 0;
+  const currentSellTop = prod?.topSellOffer ?? 0;
+  const bzNetSell = currentSellTop > 0 ? currentSellTop * (1 - taxRate) : 0;
+  const npcFloor = pos.npcSellPrice && pos.npcSellPrice > 0 ? pos.npcSellPrice : 0;
+  const netSellUnit =
+    pos.strategyType === 'NPC_FLOOR' || npcFloor > bzNetSell
+      ? Math.max(npcFloor, bzNetSell)
+      : bzNetSell;
+  const unitExit = netSellUnit > 0 ? netSellUnit : pos.targetSellPrice * (1 - taxRate);
+  const costTotal = pos.entryBuyPrice * pos.qty;
+  const unrealizedNetProfit = Math.round((unitExit - pos.entryBuyPrice) * pos.qty);
+  const unrealizedRoiPct = costTotal > 0 ? round2((unrealizedNetProfit / costTotal) * 100) : 0;
+  return { currentBuyTop, currentSellTop, netSellUnit: unitExit, unrealizedNetProfit, unrealizedRoiPct };
+}
+
+export function evaluateTrackedPositions(
+  positions: TrackedFlipPosition[],
+  bazaar: Record<string, BazaarProduct>,
+  taxRate = 0.0125
+): EvaluatedFlipPosition[] {
+  return positions.map((pos) => {
+    const { currentBuyTop, currentSellTop, unrealizedNetProfit, unrealizedRoiPct } =
+      computeLivePositionExit(pos, bazaar, taxRate);
+
+    const buyCheckTop =
+      pos.strategyType === 'CRAFT_FLIP' && pos.craftInputId
+        ? bazaar[pos.craftInputId]?.topBuyOrder ?? 0
+        : currentBuyTop;
+    const entryUnitBuy =
+      pos.strategyType === 'CRAFT_FLIP' && pos.craftInputQty
+        ? pos.entryBuyPrice / Math.max(1, pos.craftInputQty)
+        : pos.entryBuyPrice;
+
+    let status: FlipPositionStatus = 'HOLDING';
+    let actionHint = 'Giữ lệnh — vẫn đang đứng đầu sổ lệnh.';
+
+    if (unrealizedRoiPct <= -3.5) {
+      status = 'STOP_LOSS_WARN';
+      actionHint = `Cảnh báo giảm ${unrealizedRoiPct}% so với vốn — cân nhắc hạ giá hoặc xả NPC nếu có.`;
+    } else if (pos.strategyType === 'NPC_FLOOR' || unrealizedNetProfit > 0 && currentSellTop >= pos.targetSellPrice * 0.995) {
+      status = 'READY_TO_PROFIT';
+      actionHint =
+        pos.strategyType === 'NPC_FLOOR'
+          ? 'Sẵn sàng xả thẳng NPC nhận lãi chắc chắn!'
+          : `Đạt vùng chốt lời (+${unrealizedRoiPct}%) — đặt/xả Sell Offer ngay.`;
+    } else if (buyCheckTop > entryUnitBuy + 0.2) {
+      status = 'UNDERCUT_BUY';
+      actionHint = `Bị đè giá Buy Order (+${(buyCheckTop - entryUnitBuy).toFixed(1)}c) — nâng lên ${(buyCheckTop + 0.1).toFixed(1)}c để khớp nhanh.`;
+    }
+
+    return {
+      position: pos,
+      status,
+      currentBuyTop,
+      currentSellTop,
+      unrealizedNetProfit,
+      unrealizedRoiPct,
+      actionHint,
+    };
+  });
+}
+
+export function closeTrackedPositionAndLearn(
+  state: FlipLearningState,
+  pos: TrackedFlipPosition,
+  bazaar: Record<string, BazaarProduct>,
+  taxRate = 0.0125,
+  nowTs: number = Date.now()
+): { nextState: FlipLearningState; realizedProfit: number; realizedRoiPct: number; outcome: boolean } {
+  const { netSellUnit, unrealizedNetProfit, unrealizedRoiPct } = computeLivePositionExit(
+    pos,
+    bazaar,
+    taxRate
+  );
+  const outcome = unrealizedNetProfit > 0;
+  const absErrorPct =
+    pos.targetSellPrice > 0
+      ? clamp(Math.abs(netSellUnit - pos.targetSellPrice) / pos.targetSellPrice * 100, 0, 80)
+      : 0;
+
+  const updated = recordUserFlipFeedback(
+    state,
+    {
+      id: pos.itemId,
+      itemFamily: pos.itemFamily,
+      scoreBreakdown: {
+        profit: Math.round(pos.features.profit * 100),
+        liquidity: Math.round(pos.features.liquidity * 100),
+        stability: Math.round(pos.features.stability * 100),
+        speed: Math.round(pos.features.speed * 100),
+        safety: Math.round(pos.features.safety * 100),
+      },
+      momentumBonusNorm: pos.features.momentum,
+    },
+    outcome,
+    nowTs
+  );
+
+  const nextEma =
+    state.autonomousEvaluations + state.userFeedbackCount === 0
+      ? absErrorPct
+      : state.emaAbsPriceErrorPct * 0.8 + absErrorPct * 0.2;
+
+  return {
+    nextState: {
+      ...updated,
+      emaAbsPriceErrorPct: round2(nextEma),
+    },
+    realizedProfit: unrealizedNetProfit,
+    realizedRoiPct: unrealizedRoiPct,
+    outcome,
+  };
+}
+
+// ============================================================
+// 6. Auto-Detect Completed Advisor Milestones from Live Profile
+// ============================================================
+
+export function autoDetectCompletedAdvisorRecs(
+  state: AdvisorLearningState,
+  profile: SyncedPlayerProfile | null | undefined
+): { nextState: AdvisorLearningState; newlyCompletedIds: string[] } {
+  if (!profile) return { nextState: state, newlyCompletedIds: [] };
+
+  const sk = (k: string) => profile.skills.find((s) => s.key.toLowerCase() === k)?.level ?? 0;
+  const sl = (k: string) => profile.slayers.find((s) => s.key.toLowerCase() === k)?.level ?? 0;
+  const colTier = (k: string) => profile.collectionTiers?.[k.toUpperCase()] ?? 0;
+  const completed = new Set(state.completedRecIds);
+
+  const checks: Array<{ id: string; pillar: string; done: boolean }> = [
+    { id: 'booster-cookie', pillar: 'foundations_xp', done: Boolean(profile.cookieBuffActive) },
+    { id: 'enchanting-60', pillar: 'skills', done: sk('enchanting') >= 60 },
+    { id: 'mp-upgrade', pillar: 'mp', done: profile.magicalPower >= 700 },
+    { id: 'minion-slots-redstone', pillar: 'collections_minions', done: profile.uniqueMinionsCount >= 22 },
+    { id: 'fairy-souls-xp', pillar: 'foundations_xp', done: profile.fairySoulsCollected >= 220 },
+    { id: 'combat-cata-24', pillar: 'combat_slayer_cata', done: sk('combat') >= 24 && profile.catacombsLevel >= 24 },
+    { id: 'hotm-powder-path', pillar: 'mining_garden', done: profile.hotmLevel >= 7 && profile.gemstonePowder >= 2_000_000 },
+    { id: 'garden-farming-fast', pillar: 'mining_garden', done: profile.gardenLevel >= 12 && sk('farming') >= 40 },
+    {
+      id: 'slayer-milestones',
+      pillar: 'combat_slayer_cata',
+      done: sl('zombie') >= 7 && sl('spider') >= 6 && sl('wolf') >= 6,
+    },
+    { id: 'alchemy-50', pillar: 'skills', done: sk('alchemy') >= 50 },
+    { id: 'carpentry-craft-flip', pillar: 'skills', done: sk('carpentry') >= 40 },
+    { id: 'collection-redstone-bag', pillar: 'collections_minions', done: colTier('REDSTONE') >= 16 },
+  ];
+
+  let next = state;
+  const newlyCompletedIds: string[] = [];
+  for (const c of checks) {
+    if (c.done && !completed.has(c.id)) {
+      next = recordAdvisorFeedback(next, c.id, c.pillar, 'complete');
+      newlyCompletedIds.push(c.id);
+    }
+  }
+  return { nextState: next, newlyCompletedIds };
+}
