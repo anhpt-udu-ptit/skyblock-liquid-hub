@@ -127,7 +127,7 @@ const MINION_FUELS = [
 
 const POWER_STONES = [
   {
-    goal: 'Early Game F2P (One-shot Zealot)',
+    goal: 'Đầu game F2P (Hạ 1 đòn Zealot)',
     recommendedMp: 180,
     stoneName: 'Silky (Luxurious Spool) hoặc Bloody',
     bazaarId: 'LUXURIOUS_SPOOL',
@@ -896,7 +896,7 @@ export function CalculatorsView({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-violet-900 dark:text-violet-100">
                   <span className="font-bold">Bộ Não Tự Học AI v3</span>
                   <span>Thế hệ <strong>#{aiPlan.brainSummary.generation}</strong></span>
-                  <span>Win-rate: <strong>{aiPlan.brainSummary.winRatePct}%</strong></span>
+                  <span>Tỉ lệ thắng: <strong>{aiPlan.brainSummary.winRatePct}%</strong></span>
                   <span>Độ chuẩn dự báo Holt: <strong>{aiPlan.brainSummary.forecastAccuracyPct}%</strong></span>
                   <span>Ưu tiên đã học: <strong>{aiPlan.brainSummary.dominantFactorLabel}</strong></span>
                 </div>

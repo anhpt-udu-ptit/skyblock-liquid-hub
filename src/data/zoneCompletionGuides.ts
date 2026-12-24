@@ -318,8 +318,8 @@ export const ZONE_COMPLETION_GUIDES: ZoneCompletionGuide[] = [
         coords: '27, 59, -26',
         tasks: [
           'Mua Bronze Ship Engine tại Junker Joel (64 Rusty Coin + 8 Busted Belt Buckle).',
-          'Craft Bronze Ship Hull (3 Torn Cloth + 3 Bronze Bowl).',
-          'Craft Bronze Ship Helm (64 Dark Oak Log + 4 Bronze Bowl).',
+          'Chế tạo Bronze Ship Hull (3 Torn Cloth + 3 Bronze Bowl).',
+          'Chế tạo Bronze Ship Helm (64 Dark Oak Log + 4 Bronze Bowl).',
           'Gặp Captain Baha mở Ship Crew (cần Fishing X), sau đó tuyển Researcher Gilbert (27, 59, -26) ở Backwater Bayou.',
         ],
         recommendedGear: ['Bronze Ship Engine', 'Bronze Ship Hull', 'Bronze Ship Helm'],

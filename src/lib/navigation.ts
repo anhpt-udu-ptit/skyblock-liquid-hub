@@ -54,7 +54,7 @@ export interface GroupMeta {
 export const GROUP_META: Record<MainTabId, GroupMeta> = {
   dashboard: {
     label: 'Tổng Quan',
-    shortLabel: 'Home',
+    shortLabel: 'Chính',
     tagline: 'Bảng điều khiển, đồng hồ sự kiện, Mayor & bản đồ chức năng',
   },
   progression: {
@@ -113,7 +113,7 @@ export const GROUP_SUB_TABS: Partial<Record<MainTabId, SubNavItem[]>> = {
     { id: 'slayers', label: 'Slayer (6 Boss)', desc: 'Từng Tier, Gear 3 cấp, Autopet Rules, mốc mở khóa & RNG Drops', badge: 'Hot' },
     { id: 'pets', label: 'Pet & Pet Score', desc: '19 Pet meta, cách cày Lv.100/200, Pet Score +MF & Autopet Rules' },
     { id: 'sblevel', label: 'SkyBlock Level', desc: '10 nguồn cày SB XP theo độ rẻ, mốc thưởng +HP/Str & đồng bộ IGN' },
-    { id: 'zones', label: 'Khu Vực (15)', desc: 'Hướng dẫn hoàn thành từng đảo & vật phẩm nên có: Bayou, Lotus Atoll, Galatea, Glacite, Rift', badge: 'New' },
+    { id: 'zones', label: 'Khu Vực (15)', desc: 'Hướng dẫn hoàn thành từng đảo & vật phẩm nên có: Bayou, Lotus Atoll, Galatea, Glacite, Rift', badge: 'Mới' },
   ],
   world: [
     { id: 'map', label: 'Bản Đồ & Fairy Souls', desc: 'Bản đồ tương tác các đảo kèm tọa độ Fairy Souls & NPC' },

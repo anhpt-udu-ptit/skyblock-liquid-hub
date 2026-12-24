@@ -156,7 +156,14 @@ export function TierListView({
               {item.name}
             </h3>
             <p className="text-xs text-slate-500 dark:text-zinc-400">
-              {item.stage} Game • {meta.tagline}
+              {item.stage === 'Early'
+                ? 'Đầu game'
+                : item.stage === 'Mid'
+                ? 'Giữa game'
+                : item.stage === 'Late'
+                ? 'Cuối game'
+                : 'Hậu kỳ (Endgame)'}{' '}
+              • {meta.tagline}
             </p>
           </div>
           <button

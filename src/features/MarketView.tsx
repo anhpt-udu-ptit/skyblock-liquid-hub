@@ -185,7 +185,7 @@ export function MarketView({
               }}
             >
               <Gavel className="h-3.5 w-3.5" />
-              <span>Auction House (BIN)</span>
+              <span>Đấu giá Auction House (Mua ngay BIN)</span>
             </LiquidGlassButton>
           </div>
         </div>

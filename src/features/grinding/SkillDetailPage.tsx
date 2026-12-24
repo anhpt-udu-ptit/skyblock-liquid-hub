@@ -561,8 +561,8 @@ export function SkillDetailPage({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div><strong className="text-slate-900 dark:text-white">Pet chính:</strong> <WikiLinkedText text={skill.recommendedPet.main} onOpenWiki={onOpenWiki} /></div>
               <div><strong className="text-slate-900 dark:text-white">Bản tiết kiệm:</strong> <WikiLinkedText text={skill.recommendedPet.budget} onOpenWiki={onOpenWiki} /></div>
-              <div><strong className="text-slate-900 dark:text-white">Pet Item:</strong> <WikiLinkedText text={skill.recommendedPet.petItem} onOpenWiki={onOpenWiki} /></div>
-              <div><strong className="text-slate-900 dark:text-white">Enchant & Reforge:</strong> <WikiLinkedText text={skill.equipmentAndEnchants.enchantsReforge} onOpenWiki={onOpenWiki} /></div>
+              <div><strong className="text-slate-900 dark:text-white">Vật phẩm Pet:</strong> <WikiLinkedText text={skill.recommendedPet.petItem} onOpenWiki={onOpenWiki} /></div>
+              <div><strong className="text-slate-900 dark:text-white">Phù phép (Enchant) & Reforge:</strong> <WikiLinkedText text={skill.equipmentAndEnchants.enchantsReforge} onOpenWiki={onOpenWiki} /></div>
             </div>
           </LiquidGlassCard>
         </div>

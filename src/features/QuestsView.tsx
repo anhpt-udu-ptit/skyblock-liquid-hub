@@ -12,7 +12,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { QUESTLINES } from '../data/quests';
+import { QUESTLINES, type QuestType } from '../data/quests';
 import { LiquidGlassCard } from '../components/liquid-glass/LiquidGlassCard';
 import { LiquidGlassButton } from '../components/liquid-glass/LiquidGlassButton';
 import { LiquidGlassBadge } from '../components/liquid-glass/LiquidGlassBadge';
@@ -34,6 +34,7 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
   const [selectedId, setSelectedId] = useState<string>(QUESTLINES[0].id);
   const [query, setQuery] = useState('');
   const [islandFilter, setIslandFilter] = useState<string>('ALL');
+  const [questTypeFilter, setQuestTypeFilter] = useState<'ALL' | QuestType>('ALL');
   const [copiedCoords, setCopiedCoords] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -74,6 +75,7 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
   const filteredQuestlines = useMemo(() => {
     const q = query.trim().toLowerCase();
     return QUESTLINES.filter((ql) => {
+      if (questTypeFilter !== 'ALL' && ql.questType !== questTypeFilter) return false;
       if (islandFilter !== 'ALL' && ql.islandId !== islandFilter) return false;
       if (!q) return true;
       return (
@@ -81,15 +83,23 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
         ql.summary.toLowerCase().includes(q) ||
         ql.startNpc.toLowerCase().includes(q) ||
         ql.finalReward.toLowerCase().includes(q) ||
+        ql.unlockCondition.toLowerCase().includes(q) ||
         ql.steps.some(
           (st) =>
             st.title.toLowerCase().includes(q) ||
             st.npc.toLowerCase().includes(q) ||
-            st.objective.toLowerCase().includes(q)
+            st.objective.toLowerCase().includes(q) ||
+            (st.subSteps?.some((sub) => sub.toLowerCase().includes(q)) ?? false)
         )
       );
     });
-  }, [query, islandFilter]);
+  }, [query, islandFilter, questTypeFilter]);
+
+  const mainCount = useMemo(
+    () => QUESTLINES.filter((q) => q.questType === 'Nhiệm Vụ Chính').length,
+    []
+  );
+  const sideCount = QUESTLINES.length - mainCount;
 
   const selected = useMemo(
     () =>
@@ -174,14 +184,40 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
           </LiquidGlassButton>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-12">
+        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'ALL', label: `Tất cả (${QUESTLINES.length})` },
+              { id: 'Nhiệm Vụ Chính', label: `Nhiệm Vụ Chính (${mainCount})` },
+              { id: 'Nhiệm Vụ Phụ', label: `Nhiệm Vụ Phụ (${sideCount})` },
+            ] as const
+          ).map((f) => {
+            const active = questTypeFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setQuestTypeFilter(f.id)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-400 dark:bg-sky-500 dark:text-slate-950'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-sky-400 dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-12">
           <div className="relative sm:col-span-8">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-zinc-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm chuỗi nhiệm vụ, NPC (vd: Carpenter, Romero, Elle, Odger, Ring of Love)..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-sky-500 dark:border-white/15 dark:bg-black/30 dark:text-white dark:placeholder-zinc-400"
+              placeholder="Tìm chuỗi nhiệm vụ, NPC, bước làm (vd: Romero, Elle, Lotus, Dustgrain, Race)..."
+              className="ui-input h-10 w-full rounded-xl pl-10 pr-4 text-sm"
             />
           </div>
           <div className="sm:col-span-4">
@@ -224,7 +260,16 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
                     <WikiAssetIcon assetMap={assetMap} name={ql.wikiTitle} size="sm" rounded="lg" />
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-sm">{ql.title}</div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 dark:text-zinc-400">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                            ql.questType === 'Nhiệm Vụ Chính'
+                              ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/25 dark:text-sky-200'
+                              : 'bg-purple-100 text-purple-800 dark:bg-purple-500/25 dark:text-purple-200'
+                          }`}
+                        >
+                          {ql.questType === 'Nhiệm Vụ Chính' ? 'Chính' : 'Phụ'}
+                        </span>
                         <span>{ql.islandName}</span>
                         <span>•</span>
                         <span>{ql.difficulty}</span>
@@ -265,11 +310,21 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
               <WikiAssetIcon assetMap={assetMap} name={selected.wikiTitle} size="lg" />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <LiquidGlassBadge
+                    label={selected.questType}
+                    tone={selected.questType === 'Nhiệm Vụ Chính' ? 'RARE' : 'EPIC'}
+                  />
                   <LiquidGlassBadge label={selected.islandName} tone="INFO" />
                   <LiquidGlassBadge label={selected.category} tone="F2P" />
                   <LiquidGlassBadge
                     label={selected.difficulty}
-                    tone={selected.difficulty.includes('Dễ') ? 'COMMON' : selected.difficulty.includes('Trung') ? 'EPIC' : 'LEGENDARY'}
+                    tone={
+                      selected.difficulty.includes('Dễ')
+                        ? 'COMMON'
+                        : selected.difficulty.includes('Trung')
+                        ? 'LEGENDARY'
+                        : 'SPECIAL'
+                    }
                   />
                 </div>
                 <h2 className="mt-1.5 font-display text-2xl font-bold text-slate-900 dark:text-white">
@@ -334,6 +389,10 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
             </div>
           </div>
 
+          <div className="mt-2.5 rounded-xl border border-sky-200/80 bg-sky-50/70 px-3.5 py-2 text-xs text-sky-900 dark:border-sky-400/20 dark:bg-sky-500/10 dark:text-sky-200">
+            <strong>Điều kiện mở khóa:</strong> {selected.unlockCondition}
+          </div>
+
           <div className="mt-5 space-y-3">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
               Các bước thực hiện ({selectedDoneCount}/{selected.steps.length})
@@ -384,6 +443,15 @@ export function QuestsView({ assetMap, onOpenWiki }: QuestsViewProps) {
                         <p className="mt-1.5 text-xs leading-relaxed text-slate-700 dark:text-zinc-300">
                           <WikiLinkedText text={step.objective} onOpenWiki={onOpenWiki} />
                         </p>
+                        {step.subSteps && step.subSteps.length > 0 && (
+                          <ol className="mt-2.5 list-decimal space-y-1.5 rounded-xl border border-slate-200/80 bg-white/90 py-2.5 pl-7 pr-3 text-xs leading-relaxed text-slate-700 dark:border-white/10 dark:bg-black/25 dark:text-slate-200">
+                            {step.subSteps.map((sub, sIdx) => (
+                              <li key={sIdx}>
+                                <WikiLinkedText text={sub} onOpenWiki={onOpenWiki} />
+                              </li>
+                            ))}
+                          </ol>
+                        )}
                       </div>
                     </div>
 

@@ -621,7 +621,7 @@ export function PlayerProfileView({
                     <div><strong>Đầu game:</strong> {g.earlyMethod}</div>
                     <div><strong>Giữa/Cuối:</strong> {g.midLateMethod}</div>
                     <div><strong>Đồ khuyên dùng:</strong> {g.bestGear}</div>
-                    <div><strong>Wisdom / Buff:</strong> {g.wisdomSources}</div>
+                    <div><strong>Chỉ số Wisdom / Buff:</strong> {g.wisdomSources}</div>
                   </div>
                   {g.proTips.length > 0 && (
                     <ul className="mt-2 space-y-1 border-t border-sky-200/70 pt-2 text-slate-700 dark:border-sky-400/20 dark:text-zinc-300">

@@ -208,7 +208,7 @@ export function CraftingView({ bazaar, assetMap, selectedRank, onOpenWiki }: Cra
                     { value: 'ALL', label: 'Mọi giai đoạn' },
                     { value: 'Early / F2P', label: 'Early / F2P' },
                     { value: 'Mid Game', label: 'Mid Game' },
-                    { value: 'Late / Endgame', label: 'Late / Endgame' },
+                    { value: 'Late / Endgame', label: 'Cuối game / Hậu kỳ' },
                   ]}
                 />
               </div>

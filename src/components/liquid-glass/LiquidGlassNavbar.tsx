@@ -78,6 +78,7 @@ const BADGE_STYLE: Record<string, string> = {
   Hot: 'bg-amber-100 text-amber-900 dark:bg-amber-500/25 dark:text-amber-200',
   Live: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-200',
   New: 'bg-sky-100 text-sky-800 dark:bg-sky-500/25 dark:text-sky-200',
+  Mới: 'bg-sky-100 text-sky-800 dark:bg-sky-500/25 dark:text-sky-200',
 };
 
 export function LiquidGlassNavbar({
@@ -217,7 +218,7 @@ export function LiquidGlassNavbar({
                       : 'bg-amber-400 animate-pulse'
                   }`}
                 />
-                <span>{apiOnline === true ? 'API Live' : apiOnline === false ? 'Offline' : 'Đang kết nối...'}</span>
+                <span>{apiOnline === true ? 'API Trực tuyến' : apiOnline === false ? 'Ngoại tuyến' : 'Đang kết nối...'}</span>
               </div>
             </div>
           </div>
@@ -385,7 +386,7 @@ export function LiquidGlassNavbar({
                       className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-sky-600 px-2.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50 cursor-pointer"
                     >
                       {quickBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                      <span>Sync</span>
+                      <span>Đồng bộ</span>
                     </button>
                   </form>
 
@@ -586,7 +587,7 @@ export function LiquidGlassNavbar({
               size="sm"
               variant="secondary"
               onClick={onToggleTheme}
-              title={theme === 'light' ? 'Chuyển sang Dark Mode' : 'Chuyển sang Light Mode'}
+              title={theme === 'light' ? 'Chuyển sang chế độ Tối' : 'Chuyển sang chế độ Sáng'}
               aria-label="Đổi giao diện Sáng/Tối"
               className="h-8 w-8 !px-0"
             >

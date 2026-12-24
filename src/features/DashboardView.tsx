@@ -239,7 +239,7 @@ export function DashboardView({
             )}
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Rank:</span>
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Hạng Rank:</span>
               {RANK_LIST.map((r) => (
                 <button
                   key={r.id}
@@ -283,7 +283,7 @@ export function DashboardView({
               <span>{sbDate.isNight ? '🌙 Đêm' : '☀️ Ngày'}</span>
             </div>
             <div className="font-display text-lg font-bold text-slate-900 dark:text-white">
-              Year {sbDate.year} • {sbDate.monthName} {sbDate.day}
+              Năm {sbDate.year} • {sbDate.monthName} {sbDate.day}
             </div>
             <div className="font-mono text-xs text-slate-600 dark:text-slate-300">
               Giờ game: {sbDate.formattedTime}
@@ -294,7 +294,7 @@ export function DashboardView({
             <div className="ui-well rounded-xl p-3 space-y-1">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-semibold text-orange-600 dark:text-orange-300">Sự kiện gần nhất</span>
-                {nextEvent.status === 'active' && <LiquidGlassBadge label="LIVE" tone="F2P" />}
+                {nextEvent.status === 'active' && <LiquidGlassBadge label="ĐANG DIỄN RA" tone="F2P" />}
               </div>
               <div className="truncate text-sm font-bold text-slate-900 dark:text-white">
                 {nextEvent.name}
@@ -324,7 +324,7 @@ export function DashboardView({
               <span className="flex items-center gap-1.5 font-semibold">
                 <Crown className="h-3.5 w-3.5" /> Mayor Đương Nhiệm
               </span>
-              {election && <span className="font-mono">Year {election.year}</span>}
+              {election && <span className="font-mono">Năm {election.year}</span>}
             </div>
             <div className="font-display text-lg font-bold text-slate-900 dark:text-white">
               {election ? election.mayorName : 'Đang tải Mayor...'}
@@ -526,7 +526,7 @@ export function DashboardView({
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-sm text-slate-900 dark:text-white">{ev.name}</span>
-                      {ev.status === 'active' && <LiquidGlassBadge label="LIVE" tone="F2P" />}
+                      {ev.status === 'active' && <LiquidGlassBadge label="ĐANG DIỄN RA" tone="F2P" />}
                     </div>
                     <p className="truncate text-xs text-slate-500 dark:text-zinc-400">{ev.shortDesc}</p>
                   </div>
@@ -566,9 +566,9 @@ export function DashboardView({
             <p className="text-xs text-slate-600 dark:text-zinc-300">{rankCfg.summary}</p>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-xs">
               <div className="ui-well rounded-xl p-2.5">
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Wardrobe Slots</div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Số ô Wardrobe</div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
-                  {rankCfg.wardrobeSlots} slots
+                  {rankCfg.wardrobeSlots} ô
                 </div>
               </div>
               <div className="ui-well rounded-xl p-2.5">
@@ -578,13 +578,13 @@ export function DashboardView({
                 </div>
               </div>
               <div className="ui-well rounded-xl p-2.5">
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Epic Travel Scrolls</div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Cuộn dịch chuyển Epic</div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
                   {rankCfg.epicTravelScrolls ? 'Mở toàn bộ' : 'Chỉ Rare'}
                 </div>
               </div>
               <div className="ui-well rounded-xl p-2.5">
-                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Runecrafting Cap</div>
+                <div className="text-[11px] text-slate-500 dark:text-zinc-400">Giới hạn Runecrafting</div>
                 <div className="mt-0.5 font-mono text-sm font-bold text-slate-900 dark:text-white">
                   Lv.{rankCfg.runecraftingCap}
                 </div>

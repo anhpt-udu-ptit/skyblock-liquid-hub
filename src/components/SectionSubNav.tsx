@@ -17,6 +17,7 @@ const BADGE_CLASSES: Record<string, string> = {
   Hot: 'bg-amber-100 text-amber-900 dark:bg-amber-500/25 dark:text-amber-200',
   Live: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/25 dark:text-emerald-200',
   New: 'bg-sky-100 text-sky-800 dark:bg-sky-500/25 dark:text-sky-200',
+  Mới: 'bg-sky-100 text-sky-800 dark:bg-sky-500/25 dark:text-sky-200',
 };
 
 export function SectionSubNav({
